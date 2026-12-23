@@ -57,6 +57,7 @@ build v1 one; build v2 two
 echo "== push / pull"
 ok "push" s3lo push "$RUN:v1" "$STORE$RUN/app:v1"
 out=$(s3lo push "$RUN:v2" "$STORE$RUN/app:v2" --output json 2>/dev/null)
+echo "     $(jq -c '{bytes, bytes_uploaded, chunks, chunks_uploaded}' <<<"$out")"
 ok "re-push uploads only part of the image" jq -e '.bytes_uploaded > 0 and .bytes_uploaded < .bytes / 3' <<<"$out"
 id=$(docker image inspect -f '{{.Config.Cmd}}{{.RootFS.Layers}}' "$RUN:v2")
 docker rmi -f "$RUN:v2" >/dev/null
