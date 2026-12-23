@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"sync"
 
 	"github.com/OuFinx/s3lo/v3/pkg/chunk"
@@ -155,7 +156,7 @@ func Store(ctx context.Context, client storage.Backend, bucket, localPath, layer
 
 		g.Go(func() error {
 			key := ChunkKey(digest)
-			exists, err := client.HeadObjectExists(gCtx, bucket, key)
+			exists, err := storage.Reuse(gCtx, client, bucket, key)
 			if err != nil {
 				return fmt.Errorf("check chunk %s: %w", digest[:12], err)
 			}
@@ -230,7 +231,28 @@ func LoadRecipe(ctx context.Context, client storage.Backend, bucket, layerDigest
 	if err := json.Unmarshal(data, &r); err != nil {
 		return Recipe{}, false, fmt.Errorf("parse recipe %s: %w", layerDigest, err)
 	}
+	if err := r.validate(); err != nil {
+		return Recipe{}, false, fmt.Errorf("recipe %s: %w", layerDigest, err)
+	}
 	return r, true, nil
+}
+
+var hexDigest = regexp.MustCompile(`^[a-f0-9]{64}$`)
+
+// validate rejects a recipe whose digests are not digests. A recipe is a file in
+// the bucket that anyone with write access can edit, and its fields become file
+// names and storage keys: a layer named "../../x" made pull write attacker-chosen
+// bytes outside its temp directory before any checksum was looked at.
+func (r Recipe) validate() error {
+	if !hexDigest.MatchString(r.Layer) {
+		return fmt.Errorf("malformed layer digest %q", r.Layer)
+	}
+	for _, c := range r.Chunks {
+		if !hexDigest.MatchString(c.Digest) || c.Size < 0 {
+			return fmt.Errorf("malformed chunk %q", c.Digest)
+		}
+	}
+	return nil
 }
 
 // Fetch reassembles a chunked layer into destPath and verifies that the result

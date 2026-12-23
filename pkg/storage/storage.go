@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
@@ -33,6 +34,29 @@ type Backend interface {
 	// TouchObject refreshes an object's last-modified time (used by push to keep
 	// dedup-skipped blobs inside the GC grace window).
 	TouchObject(ctx context.Context, bucket, key string) error
+}
+
+// Reuse reports whether key is already stored and safe to reference from a
+// manifest that is about to be written.
+//
+// Existing is not enough. An object no manifest points at yet is garbage to a
+// concurrent `clean`, and an old one has no grace period left, so it could be
+// swept between this check and the manifest landing, leaving a published image
+// with a hole in it. Refreshing its timestamp restarts the grace period. When
+// that fails, the object may be gone already, so the caller is told to upload.
+func Reuse(ctx context.Context, client Backend, bucket, key string) (bool, error) {
+	exists, err := client.HeadObjectExists(ctx, bucket, key)
+	if err != nil || !exists {
+		return false, err
+	}
+	if err := client.TouchObject(ctx, bucket, key); err != nil {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		slog.Debug("could not refresh stored object, uploading it again", "key", key, "error", err)
+		return false, nil
+	}
+	return true, nil
 }
 
 type endpointKey struct{}

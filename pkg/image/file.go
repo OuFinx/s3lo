@@ -2,6 +2,9 @@ package image
 
 import (
 	"archive/tar"
+	"bufio"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
@@ -14,6 +17,7 @@ import (
 	"github.com/OuFinx/s3lo/v3/pkg/oci"
 	"github.com/OuFinx/s3lo/v3/pkg/ref"
 	storage "github.com/OuFinx/s3lo/v3/pkg/storage"
+	"github.com/klauspost/compress/zstd"
 )
 
 // ErrFileNotInImage is returned when no layer holds the requested path, or a
@@ -209,7 +213,12 @@ func scanLayerTar(localPath, want string, whiteouts []string) (*CatResult, strin
 	}
 	defer f.Close()
 
-	tr := tar.NewReader(f)
+	raw, err := decompress(f)
+	if err != nil {
+		return nil, "", false, err
+	}
+	defer raw.Close()
+	tr := tar.NewReader(raw)
 	deleted := false
 	first := true
 	for {
@@ -221,11 +230,9 @@ func scanLayerTar(localPath, want string, whiteouts []string) (*CatResult, strin
 		}
 		if err != nil {
 			if first {
-				// Layers copied from a registry are stored gzip-compressed, so
-				// there is no tar here to read. Reporting that as "not found"
-				// made every path in such an image answer confidently and
-				// wrongly; say what is actually wrong instead.
-				return nil, "", false, fmt.Errorf("layer is not a raw tar (stored compressed): %w", err)
+				// Not a tar at all. Reporting that as "not found" would answer
+				// confidently and wrongly; say what is actually wrong instead.
+				return nil, "", false, fmt.Errorf("layer is not a tar: %w", err)
 			}
 			return nil, "", false, fmt.Errorf("read layer tar: %w", err)
 		}
@@ -249,6 +256,25 @@ func scanLayerTar(localPath, want string, whiteouts []string) (*CatResult, strin
 			return &CatResult{Data: data}, "", false, nil
 		}
 	}
+}
+
+// decompress undoes the compression registries store layers with, recognised by
+// content because a manifest's media type is not always truthful. Anything else
+// is passed through as a raw tar.
+func decompress(r io.Reader) (io.ReadCloser, error) {
+	br := bufio.NewReader(r)
+	magic, _ := br.Peek(4)
+	switch {
+	case bytes.HasPrefix(magic, []byte{0x1f, 0x8b}):
+		return gzip.NewReader(br)
+	case bytes.Equal(magic, []byte{0x28, 0xb5, 0x2f, 0xfd}):
+		zr, err := zstd.NewReader(br)
+		if err != nil {
+			return nil, err
+		}
+		return zr.IOReadCloser(), nil
+	}
+	return io.NopCloser(br), nil
 }
 
 // Savings describes an indexed read as a ratio, for reporting.

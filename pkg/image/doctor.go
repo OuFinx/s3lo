@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/OuFinx/s3lo/v3/pkg/chunkstore"
+	"github.com/OuFinx/s3lo/v3/pkg/ref"
 	storage "github.com/OuFinx/s3lo/v3/pkg/storage"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"golang.org/x/sync/errgroup"
@@ -200,7 +201,7 @@ func Doctor(ctx context.Context, s3BucketRef string) (*DoctorResult, error) {
 				mu.Lock()
 				issues = append(issues, DoctorIssue{
 					Image:   imageTag,
-					Message: fmt.Sprintf("%s (image cannot be repaired — delete with: s3lo delete %s%s/%s)", msg, scheme, bucket, imageTag),
+					Message: fmt.Sprintf("%s (image cannot be repaired — delete with: s3lo delete %s%s)", msg, ref.BucketRef(scheme, bucket), imageTag),
 				})
 				mu.Unlock()
 			}

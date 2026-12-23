@@ -49,7 +49,8 @@ var ErrInvalidSignature = errors.New("invalid signature")
 type Verifier struct {
 	verifier sigsig.Verifier
 	slug     string   // 16-char hex key ID derived from public key; used to find signature files
-	cache    sync.Map // verified manifest digest (string) → struct{}
+	tags     sync.Map // signing payload (string) that verified → struct{}
+	digests  sync.Map // manifest digest reachable from a verified tag (string) → struct{}
 }
 
 // NewVerifier loads a cosign verifier from keyRef.
@@ -95,7 +96,11 @@ type objectGetter interface {
 func (v *Verifier) Check(ctx context.Context, s objectGetter, bucket, image, refName string, manifestData []byte) error {
 	digest := fmt.Sprintf("sha256:%x", sha256.Sum256(manifestData))
 
-	if _, ok := v.cache.Load(digest); ok {
+	// Cached by the full payload, not the digest: a signature covers one tag, and
+	// remembering only the content let any unsigned tag holding the same manifest
+	// through once the signed one had been pulled.
+	payload := ref.SigningPayload(bucket, image, refName, digest)
+	if _, ok := v.tags.Load(string(payload)); ok {
 		return nil
 	}
 
@@ -133,21 +138,32 @@ func (v *Verifier) Check(ctx context.Context, s objectGetter, bucket, image, ref
 	// of the record instead — as this did — meant the attacker chose both the
 	// message and the signature, so any genuine signature over any bytes could
 	// be relabelled onto any manifest and would pass.
-	payload := ref.SigningPayload(bucket, image, refName, digest)
-
 	if err := v.verifier.VerifySignature(bytes.NewReader(sigBytes), bytes.NewReader(payload)); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidSignature, err)
 	}
 
-	v.cache.Store(digest, struct{}{})
+	v.tags.Store(string(payload), struct{}{})
+	v.digests.Store(digest, struct{}{})
+	// Signing an index signs the digests it lists, and a client that pulled the
+	// index by tag fetches its platform's manifest by one of them.
+	var idx struct {
+		Manifests []struct {
+			Digest string `json:"digest"`
+		} `json:"manifests"`
+	}
+	if json.Unmarshal(manifestData, &idx) == nil {
+		for _, m := range idx.Manifests {
+			v.digests.Store(m.Digest, struct{}{})
+		}
+	}
 	return nil
 }
 
 // IsVerified reports whether a manifest with the given digest has already passed
-// signature verification in this process. Signatures are keyed by tag, so a bare
+// signature verification in this process, directly or as part of a signed index. Signatures are keyed by tag, so a bare
 // digest pull can only be trusted if the same content was verified via its tag.
 func (v *Verifier) IsVerified(digest string) bool {
-	_, ok := v.cache.Load(digest)
+	_, ok := v.digests.Load(digest)
 	return ok
 }
 

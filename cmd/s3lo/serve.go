@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/OuFinx/s3lo/v3/pkg/image"
+	"github.com/OuFinx/s3lo/v3/pkg/ref"
 	"github.com/OuFinx/s3lo/v3/pkg/serve"
 	storage "github.com/OuFinx/s3lo/v3/pkg/storage"
 	"github.com/spf13/cobra"
@@ -93,8 +94,8 @@ a firewall, a security group or an authenticating proxy. Use --tls-cert and
 		// s3://bucket/team-a` printed "Serving s3://bucket/team-a/" while every
 		// other image in the bucket stayed reachable.
 		if scoped != "" {
-			return fmt.Errorf("serve takes a bucket, not an image or prefix: use %s://%s/ (serving is always bucket-wide)",
-				refScheme(args[0]), bucket)
+			return fmt.Errorf("serve takes a bucket, not an image or prefix: use %s (serving is always bucket-wide)",
+				ref.BucketRef(refScheme(args[0]), bucket))
 		}
 
 		// serve has no authentication, so a non-loopback bind publishes every image
@@ -154,8 +155,6 @@ a firewall, a security group or an authenticating proxy. Use --tls-cert and
 		}
 		defer ln.Close()
 
-		ref := strings.TrimRight(args[0], "/") + "/"
-
 		var blobStrategy string
 		if _, ok := client.(serve.Presigner); ok {
 			blobStrategy = "presigned URLs (S3)"
@@ -169,7 +168,7 @@ a firewall, a security group or an authenticating proxy. Use --tls-cert and
 
 		// The port comes from the listener, not the flag, so --port 0 reports the
 		// port it actually got instead of "0".
-		fmt.Printf("Serving %s at %s://%s:%d\n", ref, scheme, host, ln.Addr().(*net.TCPAddr).Port)
+		fmt.Printf("Serving %s at %s://%s:%d\n", ref.BucketRef(refScheme(args[0]), bucket), scheme, host, ln.Addr().(*net.TCPAddr).Port)
 		fmt.Printf("Blob strategy: %s\n", blobStrategy)
 		if verifier != nil {
 			fmt.Printf("Signature policy: only images signed by %s are served\n", verifyKey)

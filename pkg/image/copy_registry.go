@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"strings"
 	"sync/atomic"
 
 	"github.com/OuFinx/s3lo/v3/pkg/ref"
@@ -45,6 +46,12 @@ func copyRegistryToS3(ctx context.Context, srcRef, destRef string, opts CopyOpti
 		return nil, fmt.Errorf("fetch manifest from registry: %w", err)
 	}
 
+	if d, pinned := strings.CutPrefix(tag, "sha256:"); pinned {
+		if err := verifyBytesDigest(manifestData, d); err != nil {
+			return nil, fmt.Errorf("verify manifest from registry: %w", err)
+		}
+	}
+
 	s3c, err := storage.NewBackendFromRef(ctx, destRef)
 	if err != nil {
 		return nil, fmt.Errorf("create storage client: %w", err)
@@ -60,7 +67,7 @@ func copyRegistryToS3(ctx context.Context, srcRef, destRef string, opts CopyOpti
 	fetchAndUploadBlob := func(ctx context.Context, digest string, knownSize int64, platform string) error {
 		encoded := trimSHA256Prefix(digest)
 		destKey := "blobs/sha256/" + encoded
-		exists, err := s3c.HeadObjectExists(ctx, destParsed.Bucket, destKey)
+		exists, err := storage.Reuse(ctx, s3c, destParsed.Bucket, destKey)
 		if err != nil {
 			return fmt.Errorf("check destination blob %s: %w", short(encoded), err)
 		}
@@ -182,7 +189,7 @@ func copyRegistryToS3(ctx context.Context, srcRef, destRef string, opts CopyOpti
 				g.Go(func() error {
 					encoded := trimSHA256Prefix(pi.digest)
 					destKey := "blobs/sha256/" + encoded
-					exists, err := s3c.HeadObjectExists(gCtx, destParsed.Bucket, destKey)
+					exists, err := storage.Reuse(gCtx, s3c, destParsed.Bucket, destKey)
 					if err != nil {
 						return fmt.Errorf("check destination manifest blob %s: %w", short(encoded), err)
 					}

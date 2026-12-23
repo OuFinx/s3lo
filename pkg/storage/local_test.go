@@ -2,7 +2,9 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -48,5 +50,28 @@ func TestLocalClient_NormalKey(t *testing.T) {
 	}
 	if err := os.Remove(bucket + "/blobs/sha256/abc"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+type failingReader struct{ sent bool }
+
+func (r *failingReader) Read(p []byte) (int, error) {
+	if r.sent {
+		return 0, errors.New("disk went away")
+	}
+	r.sent = true
+	return copy(p, "partial"), nil
+}
+
+// A write that dies halfway must not leave an object behind: blobs are stored
+// under their digest and skipped once present, so a torn one is never repaired.
+func TestWriteAtomic_FailureLeavesNothing(t *testing.T) {
+	dir := t.TempDir()
+	if err := writeAtomic(filepath.Join(dir, "blob"), &failingReader{}); err == nil {
+		t.Fatal("expected an error")
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 0 {
+		t.Errorf("left behind: %v", entries)
 	}
 }

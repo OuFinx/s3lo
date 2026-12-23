@@ -159,47 +159,8 @@ func SetBucketConfig(ctx context.Context, client storage.Backend, bucket string,
 // local://./store/      -> bucket="./store",   image=""
 // local://./store/myapp -> bucket="./store",   image="myapp"
 func ParseConfigRef(s3Ref string) (bucket, image string, err error) {
-	var rest string
-	var isLocal bool
-	switch {
-	case strings.HasPrefix(s3Ref, "s3://"):
-		rest = strings.TrimPrefix(s3Ref, "s3://")
-	case strings.HasPrefix(s3Ref, "gs://"):
-		rest = strings.TrimPrefix(s3Ref, "gs://")
-	case strings.HasPrefix(s3Ref, "az://"):
-		rest = strings.TrimPrefix(s3Ref, "az://")
-	case strings.HasPrefix(s3Ref, "local://"):
-		rest = strings.TrimPrefix(s3Ref, "local://")
-		isLocal = true
-	default:
-		return "", "", fmt.Errorf("invalid reference %q: must start with s3://, gs://, az://, or local://", s3Ref)
-	}
-
-	if isLocal && (strings.HasPrefix(rest, "./") || strings.HasPrefix(rest, "../")) {
-		firstSlash := strings.Index(rest, "/")
-		after := rest[firstSlash+1:]
-		secondSlash := strings.Index(after, "/")
-		if secondSlash < 0 {
-			return rest, "", nil
-		}
-		bucket = rest[:firstSlash+1+secondSlash]
-		image = strings.TrimSuffix(after[secondSlash+1:], "/")
-		if bucket == "" {
-			return "", "", fmt.Errorf("invalid reference %q: empty bucket", s3Ref)
-		}
-		return bucket, image, nil
-	}
-
-	slashIdx := strings.Index(rest, "/")
-	if slashIdx < 0 {
-		return rest, "", nil
-	}
-	bucket = rest[:slashIdx]
-	image = strings.TrimSuffix(rest[slashIdx+1:], "/")
-	if bucket == "" {
-		return "", "", fmt.Errorf("invalid reference %q: empty bucket", s3Ref)
-	}
-	return bucket, image, nil
+	bucket, nameFilter, err := ParseBucketRef(s3Ref)
+	return bucket, strings.TrimSuffix(nameFilter, "/"), err
 }
 
 // ErrChunkFormatMismatch is returned when a bucket's chunks were written with

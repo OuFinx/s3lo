@@ -9,7 +9,9 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	storage "github.com/OuFinx/s3lo/v3/pkg/storage"
 )
@@ -236,5 +238,50 @@ func TestRecipe_JSONRoundTrip(t *testing.T) {
 	}
 	if out.Layer != in.Layer || out.Size != in.Size || len(out.Chunks) != len(in.Chunks) {
 		t.Fatalf("recipe did not survive a JSON round trip: %+v", out)
+	}
+}
+
+// TestLoadRecipe_RejectsPathsAsDigests: a recipe's layer digest becomes a file
+// name on the machine that pulls, so one that is a path must never get that far.
+func TestLoadRecipe_RejectsPathsAsDigests(t *testing.T) {
+	ctx, client, bucket := newBucket(t)
+	good := strings.Repeat("a", 64)
+	for name, r := range map[string]Recipe{
+		"layer escapes":   {Layer: "../../escaped", Chunks: []ChunkRef{{Digest: good}}},
+		"chunk too short": {Layer: good, Chunks: []ChunkRef{{Digest: "ab"}}},
+	} {
+		data, _ := json.Marshal(r)
+		if err := client.PutObject(ctx, bucket, RecipeKey(good), data); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := LoadRecipe(ctx, client, bucket, good); err == nil {
+			t.Errorf("%s: recipe accepted", name)
+		}
+	}
+}
+
+// TestStore_RefreshesReusedChunks: an old chunk no manifest references is fair
+// game for `clean`, so reusing one has to restart its grace period.
+func TestStore_RefreshesReusedChunks(t *testing.T) {
+	ctx, client, bucket := newBucket(t)
+	path, dgst := writeLayer(t, t.TempDir(), "layer", 6<<20, 1)
+	recipe, _, err := Store(ctx, client, bucket, path, dgst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chunk := filepath.Join(bucket, filepath.FromSlash(ChunkKey(recipe.Chunks[0].Digest)))
+	old := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(chunk, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Store(ctx, client, bucket, path, dgst); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(chunk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(info.ModTime()) > time.Hour {
+		t.Errorf("reused chunk still dated %s: a concurrent clean would delete it", info.ModTime())
 	}
 }
