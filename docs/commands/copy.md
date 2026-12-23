@@ -1,6 +1,6 @@
 # copy
 
-Copy an image to S3 from any OCI registry or another S3 bucket — without going through the local Docker daemon.
+Copy an image to S3 from any OCI registry or another S3 bucket - without going through the local Docker daemon.
 
 ```
 s3lo copy <src> <s3-dest> [flags]
@@ -18,6 +18,7 @@ s3lo copy <src> <s3-dest> [flags]
 | Flag | Description |
 |------|-------------|
 | `--platform <os/arch>` | Copy only the specified platform, e.g. `linux/amd64`. Default: copy all platforms. |
+| `--endpoint <url>` | S3-compatible endpoint. Applies to the `s3://` side only, so copying between it and `local://`, `gs://` or `az://` works. |
 | `--force` | Overwrite an existing destination tag even if immutability is enabled |
 
 ## Source formats
@@ -30,8 +31,9 @@ s3lo copy <src> <s3-dest> [flags]
 | ECR | `123456789.dkr.ecr.us-east-1.amazonaws.com/myapp:v1.0` |
 | S3 | `s3://source-bucket/myapp:v1.0` |
 | Local | `local://./local-s3/myapp:v1.0` |
+| By digest | `alpine@sha256:25109184c71b...` |
 
-Bare names resolve exactly like `docker pull` — `alpine` becomes `docker.io/library/alpine:latest`.
+Bare names resolve exactly like `docker pull` - `alpine` becomes `docker.io/library/alpine:latest`.
 
 ## Examples
 
@@ -49,7 +51,7 @@ s3lo copy 123456789.dkr.ecr.us-east-1.amazonaws.com/myapp:v1.0 s3://my-bucket/my
 # Copy from GitHub Container Registry
 s3lo copy ghcr.io/owner/myapp:v1.0 s3://my-bucket/myapp:v1.0
 
-# Promote between S3 buckets (server-side copy within same bucket — free and instant)
+# Promote between S3 buckets (server-side copy within same bucket - free and instant)
 s3lo copy s3://staging-bucket/myapp:v1.0 s3://prod-bucket/myapp:v1.0
 
 # Copy from local storage to S3
@@ -87,7 +89,7 @@ and then fail to verify. So when the manifest is rewritten the signature is left
 behind and the copy tells you to re-sign:
 
 ```
-Warning: 1 signature(s) not copied — filtering platforms rewrites the manifest,
+Warning: 1 signature(s) not copied - filtering platforms rewrites the manifest,
 so the old signature cannot verify against it. Re-sign the copy:
   s3lo sign s3://my-bucket/myapp:amd64 --key <key>
 ```
@@ -99,7 +101,7 @@ See [sign](sign.md) and [verify](verify.md).
 === "Registry → S3"
 
     1. Fetches all platform manifests from the registry in parallel (using the OCI Distribution API).
-    2. Deduplicates blobs across platforms — shared layers are uploaded only once.
+    2. Deduplicates blobs across platforms - shared layers are uploaded only once.
     3. Uploads all unique blobs to S3 in parallel (up to 10 concurrent workers).
     4. Writes the manifest to S3.
 
@@ -108,7 +110,7 @@ See [sign](sign.md) and [verify](verify.md).
 
 === "S3 → S3 (same bucket)"
 
-    Uses S3 server-side `CopyObject` — no data transfer, no egress cost, near-instant.
+    Uses S3 server-side `CopyObject` - no data transfer, no egress cost, near-instant.
 
 === "S3 → S3 (different buckets)"
 

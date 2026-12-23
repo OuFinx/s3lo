@@ -63,16 +63,11 @@ func storeLayer(ctx context.Context, client storage.Backend, bucket, localPath, 
 	size int64, chunked bool) (chunkstore.Recipe, chunkstore.Stats, bool, error) {
 
 	if !chunked || size < chunk.MinSize {
-		exists, err := client.HeadObjectExists(ctx, bucket, blobKey(digest))
+		exists, err := storage.Reuse(ctx, client, bucket, blobKey(digest))
 		if err != nil {
 			return chunkstore.Recipe{}, chunkstore.Stats{}, false, fmt.Errorf("check blob %s: %w", short(digest), err)
 		}
 		if exists {
-			// Refresh the timestamp so a concurrent GC keeps the blob inside its
-			// grace window while this push writes the manifest that references it.
-			if err := client.TouchObject(ctx, bucket, blobKey(digest)); err != nil {
-				return chunkstore.Recipe{}, chunkstore.Stats{}, true, nil
-			}
 			return chunkstore.Recipe{}, chunkstore.Stats{}, true, nil
 		}
 		if err := client.UploadFile(ctx, localPath, bucket, blobKey(digest), storage.StorageClassIntelligentTiering); err != nil {
@@ -108,7 +103,7 @@ func copyChunkedLayer(ctx context.Context, srcClient, destClient storage.Backend
 
 	for _, c := range recipe.Chunks {
 		key := chunkstore.ChunkKey(c.Digest)
-		exists, err := destClient.HeadObjectExists(ctx, destBucket, key)
+		exists, err := storage.Reuse(ctx, destClient, destBucket, key)
 		if err != nil {
 			return true, fmt.Errorf("check chunk %s: %w", short(c.Digest), err)
 		}

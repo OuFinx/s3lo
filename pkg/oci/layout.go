@@ -141,13 +141,24 @@ func ExportImage(ctx context.Context, imageRef, destDir, platform string) ([]oci
 		return nil, nil, nil, fmt.Errorf("write config blob: %w", err)
 	}
 
+	var config ocispec.Image
+	if err := json.Unmarshal(configBytes, &config); err != nil {
+		return nil, nil, nil, fmt.Errorf("parse config %q: %w", entry.Config, err)
+	}
+	if len(config.RootFS.DiffIDs) != len(entry.Layers) {
+		return nil, nil, nil, fmt.Errorf("image has %d layers but its config lists %d", len(entry.Layers), len(config.RootFS.DiffIDs))
+	}
+
 	// Process layers
 	var layerDescs []ocispec.Descriptor
-	for _, layerPath := range entry.Layers {
+	for i, layerPath := range entry.Layers {
 		srcPath := filepath.Join(tmpDir, layerPath)
 		layerDigest, layerSize, err := copyWithHash(srcPath, blobsDir)
 		if err != nil {
 			return nil, nil, nil, fmt.Errorf("process layer %q: %w", layerPath, err)
+		}
+		if want := config.RootFS.DiffIDs[i].String(); "sha256:"+layerDigest != want {
+			return nil, nil, nil, fmt.Errorf("layer %q is sha256:%s, the image config expects %s", layerPath, layerDigest, want)
 		}
 		desc := ocispec.Descriptor{
 			MediaType: ocispec.MediaTypeImageLayer,
@@ -266,13 +277,21 @@ func extractTar(r io.Reader, dir string) error {
 	return nil
 }
 
-// copyWithHash copies a file to blobsDir named by its SHA256 digest, streaming to avoid OOM.
+// copyWithHash writes a layer to blobsDir as a raw tar named by its digest. The
+// classic image store exports layers raw, the containerd store (the default since
+// Docker 29) exports them gzip-compressed. Compressed bytes would defeat chunking
+// and get compressed a second time, so both are brought to the same form here.
 func copyWithHash(srcPath, blobsDir string) (string, int64, error) {
 	src, err := os.Open(srcPath)
 	if err != nil {
 		return "", 0, err
 	}
 	defer src.Close()
+	raw, err := Decompress(src)
+	if err != nil {
+		return "", 0, err
+	}
+	defer raw.Close()
 
 	tmpFile, err := os.CreateTemp(blobsDir, "blob-*")
 	if err != nil {
@@ -280,7 +299,7 @@ func copyWithHash(srcPath, blobsDir string) (string, int64, error) {
 	}
 
 	h := sha256.New()
-	size, err := io.Copy(tmpFile, io.TeeReader(src, h))
+	size, err := io.Copy(tmpFile, io.TeeReader(raw, h))
 	if err != nil {
 		tmpFile.Close()
 		os.Remove(tmpFile.Name())

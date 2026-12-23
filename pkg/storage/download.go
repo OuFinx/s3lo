@@ -201,6 +201,10 @@ func (c *Client) CopyObject(ctx context.Context, bucket, srcKey, destKey string)
 	return err
 }
 
+// touchSkipAge is how recently an object must have been written for TouchObject
+// to leave it alone. It has to stay well under the one-hour GC grace period.
+const touchSkipAge = 15 * time.Minute
+
 // TouchObject refreshes an object's LastModified timestamp by copying it onto
 // itself with metadata replacement. Push calls this when it dedups against an
 // already-present blob so the blob re-enters the GC grace window; otherwise an
@@ -211,13 +215,24 @@ func (c *Client) TouchObject(ctx context.Context, bucket, key string) error {
 	if err != nil {
 		return err
 	}
+	head, err := s3Client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: &bucket, Key: &key})
+	if err != nil {
+		return err
+	}
+	if head.LastModified != nil && time.Since(*head.LastModified) < touchSkipAge {
+		return nil
+	}
 	copySource := encodeCopySource(bucket, key)
-	directive := s3types.MetadataDirectiveReplace
 	_, err = s3Client.CopyObject(ctx, &s3.CopyObjectInput{
 		Bucket:            &bucket,
 		CopySource:        &copySource,
 		Key:               &key,
-		MetadataDirective: directive,
+		MetadataDirective: s3types.MetadataDirectiveReplace,
+		Metadata:          head.Metadata,
+		ContentType:       head.ContentType,
+		// A copy that names no class lands in STANDARD, so every dedup hit used
+		// to move an INTELLIGENT_TIERING blob back to the more expensive tier.
+		StorageClass: s3types.StorageClass(head.StorageClass),
 	})
 	return err
 }

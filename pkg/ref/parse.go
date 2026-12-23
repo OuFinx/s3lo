@@ -113,44 +113,56 @@ func validateImage(image string) error {
 }
 
 // splitBucketPath splits a path (after the scheme://) into (bucket, imageAndTag).
-// For local:// refs the storage root is a SINGLE leading path component. Rooted
-// prefixes ("./", "../", or an absolute "/") are consumed together with the first
-// directory component, so "local://./store/img:tag", "local://../store/img:tag"
-// and "local:///store/img:tag" all give bucket="<root>", image="img". The image
-// may itself contain slashes ("org/app").
-//
-// Note: because the root is a single component, a deep root is NOT supported —
-// "local:///var/lib/store/img" parses bucket="/var", image="lib/store/img", the
-// same one-level limitation the relative form has. Use a single-level root (e.g.
-// bind-mount or symlink your storage dir) if you need an absolute path.
-//
 // For s3://, gs:// and az:// the first slash is always the bucket boundary.
 func splitBucketPath(scheme, rest string) (bucket, remainder string, err error) {
+	var ok bool
 	if scheme == "local" {
-		prefixLen := 0
-		switch {
-		case strings.HasPrefix(rest, "./"):
-			prefixLen = 2
-		case strings.HasPrefix(rest, "../"):
-			prefixLen = 3
-		case strings.HasPrefix(rest, "/"):
-			prefixLen = 1
-		}
-		if prefixLen > 0 {
-			// Find the slash that ends the first directory component after the prefix.
-			i := strings.Index(rest[prefixLen:], "/")
-			if i < 0 {
-				return "", "", fmt.Errorf("missing image path after storage root %q", rest)
-			}
-			boundary := prefixLen + i
-			return rest[:boundary], rest[boundary+1:], nil
+		bucket, remainder, ok = SplitLocalRoot(rest)
+	} else {
+		bucket, remainder, ok = strings.Cut(rest, "/")
+	}
+	if !ok {
+		return "", "", fmt.Errorf("missing image path after storage root %q", rest)
+	}
+	return bucket, remainder, nil
+}
+
+// SplitLocalRoot splits the part of a local:// reference after the scheme into
+// the storage directory and whatever follows it. ok is false when nothing
+// separates the two, in which case root is the whole input.
+//
+// A directory path and an image name both contain slashes, so a double slash
+// marks the boundary: "/var/lib/store//org/app:v1" is the image org/app in
+// /var/lib/store. Without one the root is a single directory, optionally behind
+// "./", "../" or "/", so "./store/org/app:v1" is org/app in ./store.
+func SplitLocalRoot(rest string) (root, remainder string, ok bool) {
+	if root, remainder, ok = strings.Cut(rest, "//"); ok {
+		return root, remainder, true
+	}
+	prefix := 0
+	for _, p := range []string{"./", "../", "/"} {
+		if strings.HasPrefix(rest, p) {
+			prefix = len(p)
+			break
 		}
 	}
-	i := strings.Index(rest, "/")
+	i := strings.Index(rest[prefix:], "/")
 	if i < 0 {
-		return "", "", fmt.Errorf("missing image path")
+		return rest, "", false
 	}
-	return rest[:i], rest[i+1:], nil
+	return rest[:prefix+i], rest[prefix+i+1:], true
+}
+
+// BucketRef renders a bucket as the prefix an image name can be appended to,
+// using the "//" boundary for local directories that need it to parse back.
+func BucketRef(scheme, bucket string) string {
+	scheme = strings.TrimSuffix(scheme, "://")
+	if scheme == "local" {
+		if root, _, _ := SplitLocalRoot(bucket + "/"); root != bucket {
+			return "local://" + bucket + "//"
+		}
+	}
+	return scheme + "://" + bucket + "/"
 }
 
 // S3Prefix returns the S3 key prefix for this image: "image/tag".
@@ -179,9 +191,9 @@ func (r Reference) String() string {
 		scheme = "s3"
 	}
 	if r.Digest != "" {
-		return fmt.Sprintf("%s://%s/%s@%s", scheme, r.Bucket, r.Image, r.Digest)
+		return BucketRef(scheme, r.Bucket) + r.Image + "@" + r.Digest
 	}
-	return fmt.Sprintf("%s://%s/%s:%s", scheme, r.Bucket, r.Image, r.Tag)
+	return BucketRef(scheme, r.Bucket) + r.Image + ":" + r.Tag
 }
 
 // SigningPayload returns the canonical bytes covered by an image signature.

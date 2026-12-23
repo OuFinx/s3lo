@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/OuFinx/s3lo/v3/pkg/image"
+	"github.com/OuFinx/s3lo/v3/pkg/ref"
 	storage "github.com/OuFinx/s3lo/v3/pkg/storage"
 	"github.com/spf13/cobra"
 )
@@ -80,12 +81,7 @@ the setting rather than storing a value.`,
 			return err
 		}
 
-		scheme := refScheme(args[0])
-		target := scheme + bucket + "/"
-		if imageName != "" {
-			target = scheme + bucket + "/" + imageName
-		}
-		fmt.Printf("Config updated for %s\n", target)
+		fmt.Printf("Config updated for %s%s\n", ref.BucketRef(refScheme(args[0]), bucket), imageName)
 		return nil
 	},
 }
@@ -241,7 +237,7 @@ func applyToImageConfig(img *image.ImageConfig, key, val string) error {
 }
 
 // clearLifecycle drops one lifecycle field, and the whole block once nothing is
-// left in it — an all-zero lifecycle would otherwise linger in s3lo.yaml.
+// left in it - an all-zero lifecycle would otherwise linger in s3lo.yaml.
 func clearLifecycle(img *image.ImageConfig, clear func(*image.LifecycleImageConfig)) {
 	if img.Lifecycle == nil {
 		return
@@ -255,7 +251,7 @@ func clearLifecycle(img *image.ImageConfig, clear func(*image.LifecycleImageConf
 // --- output formatting ---
 
 func printBucketConfig(scheme, bucket string, cfg *image.BucketConfig) {
-	fmt.Printf("Bucket: %s%s/\n", scheme, bucket)
+	fmt.Printf("Bucket: %s\n", ref.BucketRef(scheme, bucket))
 
 	fmt.Println("\nDefault:")
 	printImageConfigFields(cfg.Default, "  ")
@@ -270,7 +266,7 @@ func printBucketConfig(scheme, bucket string, cfg *image.BucketConfig) {
 }
 
 func printImageConfig(scheme, bucket, imageName string, cfg *image.BucketConfig) {
-	fmt.Printf("Image: %s (%s%s/)\n", imageName, scheme, bucket)
+	fmt.Printf("Image: %s (%s)\n", imageName, ref.BucketRef(scheme, bucket))
 	eff := cfg.EffectiveConfig(imageName)
 	imgOverride, hasOverride := cfg.Images[imageName]
 

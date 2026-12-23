@@ -12,20 +12,20 @@ Rules are stored in `s3lo.yaml` at the bucket root and evaluated by `s3lo clean`
 | `lifecycle.max_age` | Delete tags older than this duration. Supports `Nd` (e.g. `7d`, `90d`) and Go duration strings (`168h`). |
 | `lifecycle.keep_tags` | Named tags that are **never** deleted regardless of other rules. |
 
-When both `keep_last` and `max_age` are set, a tag is deleted if it violates **either** rule.
+When both `keep_last` and `max_age` are set, `keep_last` is a floor: the newest N tags stay whatever their age, and older ones are deleted only once they are past `max_age`. With `keep_last` alone, everything beyond the newest N is deleted.
 
 ## Recommended setup
 
 ### Step 1: Set rules
 
 ```bash
-# Bucket-wide defaults: keep last 10 tags, max 90 days
+# Bucket-wide defaults: always keep the last 10 tags, delete others after 90 days
 s3lo config set s3://my-bucket/ lifecycle.keep_last=10 lifecycle.max_age=90d
 
-# Production images: keep last 5, protect stable/latest
+# Production images: always keep the last 5, protect stable/latest
 s3lo config set s3://my-bucket/myapp immutable=true lifecycle.keep_last=5 lifecycle.keep_tags=stable,latest
 
-# Dev images: aggressive cleanup, 7 days max
+# Dev images: always keep the last 3, delete others after 7 days
 s3lo config set "s3://my-bucket/dev/*" lifecycle.keep_last=3 lifecycle.max_age=7d
 ```
 
@@ -110,7 +110,7 @@ jobs:
       lifecycle.max_age=90d \
       lifecycle.keep_tags=latest,stable
     ```
-    Keeps last 10 tags OR anything under 90 days AND always keeps `latest` and `stable`.
+    Keeps the last 10 tags, anything under 90 days old, and always `latest` and `stable`.
 
 ## Blob GC
 
@@ -130,7 +130,7 @@ s3lo config get s3://my-bucket/
 ```
 
 To see what a policy would actually remove before committing to it, run `clean`
-without `--confirm` — it is a dry run by default:
+without `--confirm` - it is a dry run by default:
 
 ```bash
 s3lo clean s3://my-bucket/

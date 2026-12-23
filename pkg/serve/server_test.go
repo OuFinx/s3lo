@@ -54,12 +54,18 @@ func (f *fakeBackend) ListKeys(_ context.Context, bucket, prefix string) ([]stri
 	return keys, nil
 }
 
-// Unused Backend methods — panic if called unexpectedly in tests.
+func (f *fakeBackend) ListObjectsWithMeta(ctx context.Context, bucket, prefix string) ([]storage.ObjectMeta, error) {
+	keys, err := f.ListKeys(ctx, bucket, prefix)
+	var objs []storage.ObjectMeta
+	for _, k := range keys {
+		objs = append(objs, storage.ObjectMeta{Key: k, Size: int64(len(f.objects[bucket+"/"+k]))})
+	}
+	return objs, err
+}
+
+// Unused Backend methods - panic if called unexpectedly in tests.
 func (f *fakeBackend) PutObject(_ context.Context, _, _ string, _ []byte) error {
 	panic("PutObject not expected in serve tests")
-}
-func (f *fakeBackend) ListObjectsWithMeta(_ context.Context, _, _ string) ([]storage.ObjectMeta, error) {
-	panic("ListObjectsWithMeta not expected in serve tests")
 }
 func (f *fakeBackend) DeleteObjects(_ context.Context, _ string, _ []string) error {
 	panic("DeleteObjects not expected in serve tests")
@@ -344,8 +350,9 @@ func TestOneTagIsOneCacheKey(t *testing.T) {
 		srv.ServeHTTP(httptest.NewRecorder(), req)
 	}
 
-	if c.Len() != 1 {
-		t.Errorf("cache holds %d entries for one tag, want 1", c.Len())
+	// One for the tag, one for the digest it resolves to.
+	if c.Len() != 2 {
+		t.Errorf("cache holds %d entries for one tag, want 2", c.Len())
 	}
 }
 
@@ -377,7 +384,7 @@ func TestGetBlobPresignedRedirect(t *testing.T) {
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
 
-	// Don't follow redirect — assert the 303 itself
+	// Don't follow redirect - assert the 303 itself
 	noRedirectClient := &http.Client{
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 			return http.ErrUseLastResponse
@@ -465,6 +472,9 @@ func TestHeadBlob(t *testing.T) {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Errorf("HEAD blob = %d, want 200", resp.StatusCode)
+	}
+	if resp.ContentLength != int64(len(blobData)) {
+		t.Errorf("HEAD blob Content-Length = %d, want %d", resp.ContentLength, len(blobData))
 	}
 	body, _ := io.ReadAll(resp.Body)
 	if len(body) != 0 {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/OuFinx/s3lo/v3/pkg/chunkstore"
 	"github.com/OuFinx/s3lo/v3/pkg/storage"
+	"github.com/opencontainers/go-digest"
 )
 
 // isNoSuchBucket reports whether err is an object-storage "bucket does not exist"
@@ -65,6 +66,9 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request, bucket, 
 
 	if s.Cache != nil {
 		s.Cache.PutManifest(cacheKey, manifestData)
+		// A client that resolved a tag asks for its digest next, and finding a
+		// manifest by digest otherwise means reading every tag of the image.
+		s.Cache.PutManifest(bucket+"/"+name+"/"+string(digest.FromBytes(manifestData)), manifestData)
 	}
 	s.observeManifest("storage")
 	s.writeManifest(w, r, bucket, name, ref, manifestData)
@@ -123,7 +127,7 @@ func (s *Server) findManifestByDigest(ctx context.Context, bucket, name, digest 
 		data, err := s.Client.GetObject(ctx, bucket, key)
 		if err != nil {
 			if storage.IsNotFound(err) {
-				continue // key was listed but disappeared (race) — skip
+				continue // key was listed but disappeared (race) - skip
 			}
 			return nil, err
 		}
@@ -233,6 +237,12 @@ func (s *Server) handleBlob(w http.ResponseWriter, r *http.Request, bucket, dige
 	}
 
 	if r.Method == http.MethodHead {
+		// Clients size a layer from this response before fetching it.
+		objs, err := s.Client.ListObjectsWithMeta(ctx, bucket, key)
+		if err == nil && len(objs) == 1 {
+			w.Header().Set("Content-Length", fmt.Sprintf("%d", objs[0].Size))
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Docker-Content-Digest", digest)
 		w.WriteHeader(http.StatusOK)
 		return

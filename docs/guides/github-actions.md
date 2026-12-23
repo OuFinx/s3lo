@@ -1,6 +1,6 @@
 # GitHub Actions
 
-s3lo works seamlessly in GitHub Actions using OIDC — no long-lived AWS credentials needed.
+s3lo works seamlessly in GitHub Actions using OIDC - no long-lived AWS credentials needed.
 
 ## Setup
 
@@ -23,7 +23,7 @@ Create a role with an OIDC trust policy that allows your repository to assume it
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com"
         },
         "StringLike": {
-          "token.actions.githubusercontent.com:sub": "repo:OuFinx/myapp:*"
+          "token.actions.githubusercontent.com:sub": "repo:my-org/myapp:*"
         }
       }
     }
@@ -62,7 +62,7 @@ jobs:
       contents: read
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: OuFinx/s3lo-action@v1
         with:
@@ -146,15 +146,16 @@ jobs:
 
 ## Scanning images in CI
 
-s3lo does not scan images itself — dedicated scanners do it better and are
+s3lo does not scan images itself - dedicated scanners do it better and are
 already in most pipelines. Pull the image and hand it to one:
 
 ```yaml
       - name: Scan
         run: |
-          ./s3lo pull s3://my-bucket/myapp:${{ github.sha }} --platform linux/amd64
+          s3lo pull s3://my-bucket/myapp:${{ github.sha }} --platform linux/amd64
           trivy image --exit-code 1 --severity HIGH,CRITICAL myapp:${{ github.sha }}
 ```
+
 ## Pull in deployment workflows
 
 ```yaml

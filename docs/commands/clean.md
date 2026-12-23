@@ -25,15 +25,15 @@ Both `s3://` and `local://` references are supported.
 
 Reads lifecycle rules from `s3lo.yaml`. For each image, evaluates all tags against:
 
-- `lifecycle.keep_last` — keep the N most recently pushed tags
-- `lifecycle.max_age` — delete tags older than this duration
-- `lifecycle.keep_tags` — tags that are never deleted regardless of other rules
+- `lifecycle.keep_last` - keep the N most recently pushed tags
+- `lifecycle.max_age` - delete tags older than this duration
+- `lifecycle.keep_tags` - tags that are never deleted regardless of other rules
 
-Tags violating any rule are candidates for deletion.
+With both `keep_last` and `max_age`, the newest N tags stay whatever their age, and the rest are deleted once they are older than `max_age`.
 
 **2. Blob garbage collection**
 
-Reads all manifests in the bucket, builds a set of referenced blob digests, then deletes any blob in `blobs/sha256/` that:
+Reads all manifests in the bucket, builds a set of everything they reference, then deletes any blob, chunk, recipe or file index that:
 
 - Is not referenced by any manifest, **and**
 - Was uploaded more than 1 hour ago (grace period to protect in-progress pushes)
@@ -41,7 +41,7 @@ Reads all manifests in the bucket, builds a set of referenced blob digests, then
 ## Examples
 
 ```bash
-# Dry run — see what would be deleted (no changes made)
+# Dry run - see what would be deleted (no changes made)
 s3lo clean s3://my-bucket/
 
 # Full cleanup: prune tags + GC blobs
@@ -77,13 +77,13 @@ s3lo clean s3://my-bucket/ --blobs --confirm
 Before running `clean`, configure lifecycle rules with [`s3lo config set`](config.md):
 
 ```bash
-# Keep last 10 tags, delete anything older than 90 days
+# Always keep the last 10 tags, delete others once they are 90 days old
 s3lo config set s3://my-bucket/ lifecycle.keep_last=10 lifecycle.max_age=90d
 
 # Override for a specific image: keep last 5 and protect stable/latest tags
 s3lo config set s3://my-bucket/myapp lifecycle.keep_last=5 lifecycle.keep_tags=stable,latest
 
-# Aggressive cleanup for dev/* images: keep only last 3 tags, max 7 days
+# Aggressive cleanup for dev/* images: always keep the last 3 tags, delete others after 7 days
 s3lo config set "s3://my-bucket/dev/*" lifecycle.keep_last=3 lifecycle.max_age=7d
 ```
 

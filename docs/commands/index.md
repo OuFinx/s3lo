@@ -1,6 +1,6 @@
 # Commands
 
-s3lo has a focused set of commands — one for each operation you'd do with a container registry, plus tools to manage storage.
+s3lo has a focused set of commands - one for each operation you'd do with a container registry, plus tools to manage storage.
 
 | Command | What it does |
 |---------|-------------|
@@ -39,8 +39,14 @@ az://my-container/myapp:v1.0
 local://./local-s3/alpine:latest
 ```
 
+For `local://`, the first path element after a relative prefix like `./` is the store and the rest is the image. When the store is a deeper folder, mark where it ends with `//`:
+
+```
+local:///var/lib/images//myapp:v1.0      # store /var/lib/images, image myapp
+```
+
 The scheme prefix (`s3://`, `gs://`, `az://`, or `local://`) is always required. Commands that operate on
-a specific image (push, pull, delete, inspect, copy) require an explicit tag —
+a specific image (push, pull, delete, inspect, copy) require an explicit tag -
 omitting the tag is an error.
 
 Bucket-level commands (list, stats, doctor, clean, config) accept a reference without a tag:

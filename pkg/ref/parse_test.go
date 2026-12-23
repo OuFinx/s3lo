@@ -209,3 +209,29 @@ func TestParse_AcceptsLegitimate(t *testing.T) {
 func strings70hex() string {
 	return "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 }
+
+func TestSplitLocalRoot(t *testing.T) {
+	cases := []struct{ in, root, rest string }{
+		{"/var/lib/store//org/app:v1", "/var/lib/store", "org/app:v1"},
+		{"./a/b//app:v1", "./a/b", "app:v1"},
+		{"/var/lib/store//", "/var/lib/store", ""},
+		{"/store/app:v1", "/store", "app:v1"},
+		{"./store/org/app", "./store", "org/app"},
+		{"store/app", "store", "app"},
+		{"./store", "./store", ""},
+	}
+	for _, c := range cases {
+		if root, rest, _ := SplitLocalRoot(c.in); root != c.root || rest != c.rest {
+			t.Errorf("SplitLocalRoot(%q) = %q, %q; want %q, %q", c.in, root, rest, c.root, c.rest)
+		}
+	}
+	for _, raw := range []string{"local:///var/lib/store//org/app:v1", "local://./store/app:v1", "s3://b/org/app:v1"} {
+		r, err := Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.String() != raw {
+			t.Errorf("round trip of %q gave %q", raw, r.String())
+		}
+	}
+}

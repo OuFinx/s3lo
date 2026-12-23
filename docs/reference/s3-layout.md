@@ -9,6 +9,8 @@ s3://bucket/
 ├── blobs/
 │   └── sha256/
 │       └── <hex-digest>        OCI blob (layer or config)
+├── chunks/sha256/             pieces of layers, zstd-compressed, shared by all images
+├── recipes/sha256/            the chunk list that rebuilds each layer
 ├── manifests/
 │   └── <image-name>/
 │       └── <tag>/

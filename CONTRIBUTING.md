@@ -16,9 +16,8 @@ Thanks for your interest in contributing to s3lo!
 
 ### Prerequisites
 
-- Go 1.22+
-- Docker (for integration tests)
-- AWS credentials (for S3 integration tests)
+- Go, the version in `go.mod`
+- Docker, `jq`, `crane` and `cosign` for the end-to-end tests. No cloud account is needed
 
 ### Build
 
@@ -29,28 +28,32 @@ make build
 ### Test
 
 ```bash
-# Unit tests only
-make test
+make test          # unit tests
 
-# With Docker integration tests
-S3LO_TEST_DOCKER=1 make test
+make build         # then every command against a plain folder
+scripts/e2e.sh "local:///tmp/s3lo-e2e/store//"
 
-# With S3 integration tests
-S3LO_TEST_BUCKET=your-bucket S3LO_TEST_DOCKER=1 make test
+export AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test-secret AWS_REGION=us-east-1
+scripts/s3-server.sh s3lo-e2e       # a local S3 server in Docker, with one bucket
+scripts/e2e.sh s3://s3lo-e2e/ http://127.0.0.1:9000
 ```
+
+`scripts/demo.sh` records the README GIF.
 
 ### Project Structure
 
 ```
 s3lo/
-├── cmd/s3lo/       # CLI commands (cobra)
+├── cmd/s3lo/        # CLI commands (cobra)
 ├── pkg/
-│   ├── ref/        # S3 reference parser (s3://bucket/image:tag)
-│   ├── oci/        # OCI image layout operations
-│   ├── s3/         # S3 client, upload, download
-│   └── image/      # High-level push/pull/list/inspect
-├── e2e_test.go     # End-to-end tests
-└── .goreleaser.yml # Release configuration
+│   ├── ref/         # image reference parser (s3://, gs://, az://, local://)
+│   ├── storage/     # storage backends
+│   ├── chunkstore/  # chunking, recipes, reassembly
+│   ├── oci/         # OCI image layout operations
+│   ├── image/       # push, pull, copy, clean, sign and the rest
+│   └── serve/       # registry server
+├── scripts/         # end-to-end test, local S3 server, demo
+└── .goreleaser.yml  # release configuration
 ```
 
 ### Code Style

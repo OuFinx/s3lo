@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -15,7 +16,7 @@ import (
 // The "bucket" parameter in every method is the storage root directory.
 type LocalClient struct{}
 
-// NewLocalClient returns a LocalClient. No configuration needed — the bucket path
+// NewLocalClient returns a LocalClient. No configuration needed - the bucket path
 // serves as the storage root on every method call.
 func NewLocalClient() *LocalClient { return &LocalClient{} }
 
@@ -63,7 +64,7 @@ func (c *LocalClient) PutObject(ctx context.Context, bucket, key string, data []
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(p, data, 0o644)
+	return writeAtomic(p, bytes.NewReader(data))
 }
 
 func (c *LocalClient) HeadObjectExists(ctx context.Context, bucket, key string) (bool, error) {
@@ -211,13 +212,34 @@ func localCopyFile(src, dst string) error {
 		return err
 	}
 	defer in.Close()
-	out, err := os.Create(dst)
+	return writeAtomic(dst, in)
+}
+
+// writeAtomic writes r to a temp file beside dst and renames it into place, so
+// dst is either absent or complete. Objects are content-addressed and never
+// rewritten once present: a push killed mid-write used to leave a truncated blob
+// under its final name, which every later push then skipped as already stored.
+func writeAtomic(dst string, r io.Reader) (err error) {
+	tmp, err := os.CreateTemp(filepath.Dir(dst), ".tmp-*")
 	if err != nil {
 		return err
 	}
-	defer out.Close()
-	_, err = io.Copy(out, in)
-	return err
+	defer func() {
+		if err != nil {
+			tmp.Close()
+			os.Remove(tmp.Name())
+		}
+	}()
+	if _, err = io.Copy(tmp, r); err != nil {
+		return err
+	}
+	if err = tmp.Chmod(0o644); err != nil {
+		return err
+	}
+	if err = tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), dst)
 }
 
 // localNotFoundError signals that an object doesn't exist in local storage.

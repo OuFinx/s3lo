@@ -34,3 +34,8 @@ docs/superpowers/
 
 # Working notes, deliberately not part of the repo
 HANDOFF.md
+
+# Local stores created by testing local:// refs
+/blobs/
+/local-s3/
+/manifests/

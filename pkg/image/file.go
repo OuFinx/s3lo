@@ -124,7 +124,7 @@ func resolveLink(from, target string) string {
 // deletes everything under it: "RUN rm -rf /data" emits a single ".wh.data"
 // entry, not one marker per file below it. Checking only the file's own marker
 // meant `s3lo cat` printed the contents of a file the running container reports
-// as missing, and exited 0 — a wrong answer given confidently.
+// as missing, and exited 0 - a wrong answer given confidently.
 //
 // Opaque markers (".wh..wh..opq") hide the whole of a directory's lower-layer
 // content and are included for the same reason.
@@ -187,7 +187,7 @@ func catFromLayer(ctx context.Context, client storage.Backend, bucket, layerDige
 	}
 
 	// No index: the layer predates them or is stored whole. Correct, just not
-	// cheap — the whole layer comes down to answer a question about one file.
+	// cheap - the whole layer comes down to answer a question about one file.
 	dir, err := os.MkdirTemp("", "s3lo-cat-*")
 	if err != nil {
 		return nil, "", false, err
@@ -209,7 +209,12 @@ func scanLayerTar(localPath, want string, whiteouts []string) (*CatResult, strin
 	}
 	defer f.Close()
 
-	tr := tar.NewReader(f)
+	raw, err := oci.Decompress(f)
+	if err != nil {
+		return nil, "", false, err
+	}
+	defer raw.Close()
+	tr := tar.NewReader(raw)
 	deleted := false
 	first := true
 	for {
@@ -221,11 +226,9 @@ func scanLayerTar(localPath, want string, whiteouts []string) (*CatResult, strin
 		}
 		if err != nil {
 			if first {
-				// Layers copied from a registry are stored gzip-compressed, so
-				// there is no tar here to read. Reporting that as "not found"
-				// made every path in such an image answer confidently and
-				// wrongly; say what is actually wrong instead.
-				return nil, "", false, fmt.Errorf("layer is not a raw tar (stored compressed): %w", err)
+				// Not a tar at all. Reporting that as "not found" would answer
+				// confidently and wrongly; say what is actually wrong instead.
+				return nil, "", false, fmt.Errorf("layer is not a tar: %w", err)
 			}
 			return nil, "", false, fmt.Errorf("read layer tar: %w", err)
 		}

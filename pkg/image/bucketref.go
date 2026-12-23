@@ -3,11 +3,12 @@ package image
 import (
 	"fmt"
 	"strings"
+
+	"github.com/OuFinx/s3lo/v3/pkg/ref"
 )
 
 // ParseBucketRef parses "s3://bucket/", "gs://bucket/", "az://container/", "local://path/", etc.
-// into (bucket, nameFilter). For local:// refs with relative paths (./dir or ../dir), the full
-// relative path is used as the bucket so that "local://./store/" gives bucket="./store".
+// into (bucket, nameFilter). See ref.SplitLocalRoot for where a local:// directory ends.
 //
 // nameFilter is an image-name filter, not a key prefix. Nothing writes objects
 // under it: the write path folds everything after the bucket into the image
@@ -31,29 +32,14 @@ func ParseBucketRef(s3Ref string) (bucket, nameFilter string, err error) {
 		return "", "", fmt.Errorf("invalid reference %q: must start with s3://, gs://, az://, or local://", s3Ref)
 	}
 
-	if isLocal && (strings.HasPrefix(rest, "./") || strings.HasPrefix(rest, "../")) {
-		// Consume the relative prefix + first directory component as the bucket.
-		firstSlash := strings.Index(rest, "/") // slash in "./"
-		after := rest[firstSlash+1:]           // e.g. "store/" or "store/prefix/"
-		secondSlash := strings.Index(after, "/")
-		if secondSlash < 0 {
-			// e.g. "local://./store" with no trailing slash → whole thing is bucket
-			return rest, "", nil
-		}
-		bucket = rest[:firstSlash+1+secondSlash] // e.g. "./store"
-		nameFilter = after[secondSlash+1:]
-		if nameFilter != "" && !strings.HasSuffix(nameFilter, "/") {
-			nameFilter += "/"
-		}
-		return bucket, nameFilter, nil
+	if isLocal {
+		bucket, nameFilter, _ = ref.SplitLocalRoot(rest)
+	} else {
+		bucket, nameFilter, _ = strings.Cut(rest, "/")
 	}
-
-	slashIdx := strings.Index(rest, "/")
-	if slashIdx < 0 {
-		return rest, "", nil
+	if bucket == "" {
+		return "", "", fmt.Errorf("invalid reference %q: empty bucket", s3Ref)
 	}
-	bucket = rest[:slashIdx]
-	nameFilter = rest[slashIdx+1:]
 	if nameFilter != "" && !strings.HasSuffix(nameFilter, "/") {
 		nameFilter += "/"
 	}

@@ -12,7 +12,7 @@ import (
 // Cache holds recently served manifests so repeated pulls of the same tag do not
 // re-read object storage. Only manifests are cached: they are small, they are
 // fetched on every single pull, and they are the one object a pull cannot avoid.
-// Blobs are deliberately absent — they are orders of magnitude larger and are
+// Blobs are deliberately absent - they are orders of magnitude larger and are
 // already served either by redirect or by streaming.
 //
 // Setting Dir adds best-effort disk persistence so a restarted process does not
@@ -64,20 +64,20 @@ func (c *Cache) diskPath(key string) string {
 	return filepath.Join(c.dir, "manifests", hex.EncodeToString(sum[:]))
 }
 
-func (c *Cache) readDisk(key string) ([]byte, bool) {
+func (c *Cache) readDisk(key string) ([]byte, time.Time, bool) {
 	path := c.diskPath(key)
 	info, err := os.Stat(path)
 	if err != nil {
-		return nil, false
+		return nil, time.Time{}, false
 	}
 	if c.ttl > 0 && time.Since(info.ModTime()) > c.ttl {
-		return nil, false
+		return nil, time.Time{}, false
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, false
+		return nil, time.Time{}, false
 	}
-	return data, true
+	return data, info.ModTime(), true
 }
 
 func (c *Cache) writeDisk(key string, data []byte) {
@@ -100,11 +100,14 @@ func (c *Cache) Manifest(key string) ([]byte, bool) {
 		if c.dir == "" {
 			return nil, false
 		}
-		data, found := c.readDisk(key)
+		data, stored, found := c.readDisk(key)
 		if !found {
 			return nil, false
 		}
-		c.PutManifest(key, data) // warm the in-memory tier
+		// Warm the in-memory tier with the age the entry already has. Storing it
+		// as new restarted its ttl on every process restart, so a moved tag could
+		// be served stale indefinitely.
+		c.put(key, data, stored)
 		return data, true
 	}
 	if !e.expiresAt.IsZero() && time.Now().After(e.expiresAt) {
@@ -121,6 +124,13 @@ func (c *Cache) PutManifest(key string, data []byte) {
 	if c == nil {
 		return
 	}
+	c.put(key, data, time.Now())
+	if c.dir != "" {
+		c.writeDisk(key, data)
+	}
+}
+
+func (c *Cache) put(key string, data []byte, stored time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -133,7 +143,7 @@ func (c *Cache) PutManifest(key string, data []byte) {
 
 	var expires time.Time
 	if c.ttl > 0 {
-		expires = time.Now().Add(c.ttl)
+		expires = stored.Add(c.ttl)
 	}
 	c.entries[key] = cacheEntry{data: data, expiresAt: expires, seq: seq}
 
@@ -147,10 +157,6 @@ func (c *Cache) PutManifest(key string, data []byte) {
 			}
 		}
 		delete(c.entries, oldestKey)
-	}
-
-	if c.dir != "" {
-		c.writeDisk(key, data)
 	}
 }
 

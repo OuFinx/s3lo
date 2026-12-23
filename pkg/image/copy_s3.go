@@ -29,11 +29,11 @@ func copyBetweenBackends(ctx context.Context, srcRef, destRef string, opts CopyO
 		return nil, fmt.Errorf("invalid destination S3 reference: %w", err)
 	}
 
-	srcClient, err := storage.NewBackendFromRef(ctx, srcRef)
+	srcClient, err := storage.NewBackendFromRef(endpointFor(ctx, srcRef, destRef), srcRef)
 	if err != nil {
 		return nil, fmt.Errorf("create source storage client: %w", err)
 	}
-	destClient, err := storage.NewBackendFromRef(ctx, destRef)
+	destClient, err := storage.NewBackendFromRef(endpointFor(ctx, destRef, srcRef), destRef)
 	if err != nil {
 		return nil, fmt.Errorf("create destination storage client: %w", err)
 	}
@@ -53,7 +53,7 @@ func copyBetweenBackends(ctx context.Context, srcRef, destRef string, opts CopyO
 	copyBlob := func(ctx context.Context, digest string, size int64, platform string) error {
 		srcKey := "blobs/sha256/" + digest
 		destKey := "blobs/sha256/" + digest
-		exists, err := destClient.HeadObjectExists(ctx, destParsed.Bucket, destKey)
+		exists, err := storage.Reuse(ctx, destClient, destParsed.Bucket, destKey)
 		if err != nil {
 			return fmt.Errorf("check destination blob %s: %w", short(digest), err)
 		}
@@ -113,7 +113,7 @@ func copyBetweenBackends(ctx context.Context, srcRef, destRef string, opts CopyO
 	}
 
 	runParallel := func(tasks []blobTask) error {
-		// Report total bytes for deterministic progress bar — only count user-facing blobs.
+		// Report total bytes for deterministic progress bar - only count user-facing blobs.
 		if opts.OnStart != nil {
 			var totalBytes int64
 			for _, t := range tasks {
@@ -240,7 +240,7 @@ func copyBetweenBackends(ctx context.Context, srcRef, destRef string, opts CopyO
 			return nil, fmt.Errorf("write manifest.json: %w", err)
 		}
 
-		// Everything else under the tag prefix — signatures above all — has to
+		// Everything else under the tag prefix - signatures above all - has to
 		// travel too. This branch used to write manifest.json and nothing else,
 		// so copying a signed multi-arch image produced an unsigned one and said
 		// nothing about it.
@@ -305,6 +305,16 @@ func copyBetweenBackends(ctx context.Context, srcRef, destRef string, opts CopyO
 		BlobsCopied:  int(blobsCopied.Load()),
 		BlobsSkipped: int(blobsSkipped.Load()),
 	}, nil
+}
+
+// endpointFor scopes --endpoint to the S3 side of a copy. Backends without an
+// endpoint reject one, which made it impossible to copy between an S3-compatible
+// service and a local directory. With no S3 side at all the rejection stands.
+func endpointFor(ctx context.Context, ref, other string) context.Context {
+	if !strings.HasPrefix(ref, "s3://") && strings.HasPrefix(other, "s3://") {
+		return storage.WithEndpoint(ctx, "")
+	}
+	return ctx
 }
 
 // copyManifestSidecars copies every object under the source tag prefix except

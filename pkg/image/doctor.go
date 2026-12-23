@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/OuFinx/s3lo/v3/pkg/chunkstore"
+	"github.com/OuFinx/s3lo/v3/pkg/ref"
 	storage "github.com/OuFinx/s3lo/v3/pkg/storage"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"golang.org/x/sync/errgroup"
@@ -70,11 +71,11 @@ func Doctor(ctx context.Context, s3BucketRef string) (*DoctorResult, error) {
 		//
 		// This used to call GetBucketLocation on a freshly built AWS client, which
 		// was wrong twice over: it ignored --endpoint, and GetBucketLocation is an
-		// AWS-only API. MinIO, R2 and Ceph answer it with 403 — the very backends
-		// --endpoint exists to reach — so doctor failed on a bucket that push,
+		// AWS-only API. MinIO, R2 and Ceph answer it with 403 - the very backends
+		// --endpoint exists to reach - so doctor failed on a bucket that push,
 		// list, cat and stats were all using happily.
 		if _, err := client.ListKeys(ctx, bucket, reachabilityProbePrefix); err != nil {
-			return nil, fmt.Errorf("cannot reach %s%s — check the bucket name, region, and credentials: %w", scheme, bucket, err)
+			return nil, fmt.Errorf("cannot reach %s%s - check the bucket name, region, and credentials: %w", scheme, bucket, err)
 		}
 	}
 
@@ -200,7 +201,7 @@ func Doctor(ctx context.Context, s3BucketRef string) (*DoctorResult, error) {
 				mu.Lock()
 				issues = append(issues, DoctorIssue{
 					Image:   imageTag,
-					Message: fmt.Sprintf("%s (image cannot be repaired — delete with: s3lo delete %s%s/%s)", msg, scheme, bucket, imageTag),
+					Message: fmt.Sprintf("%s (image cannot be repaired - delete with: s3lo delete %s%s)", msg, ref.BucketRef(scheme, bucket), imageTag),
 				})
 				mu.Unlock()
 			}
