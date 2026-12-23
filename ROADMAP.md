@@ -33,6 +33,7 @@ Bucket layout is created on first push, so there is nothing to initialise.
 
 ## v3.1.0
 
+- [x] Images pushed from Docker's containerd image store (default since Docker 29) unpack when served and deduplicate
 - [x] Signature enforcement in `serve` is tied to the tag that was signed
 - [x] `clean` no longer races a push that reuses old chunks
 - [x] `local://` stores in deep folders, with atomic writes

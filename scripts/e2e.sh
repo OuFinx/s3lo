@@ -105,6 +105,8 @@ R=127.0.0.1:$PORT/$RUN
 # crane checks the digest of everything it downloads, so a finished pull is the proof.
 ok "crane pulls a chunked image" crane pull --insecure --format=oci "$R/app:v1" "$WORK/oci1"
 ok "crane pulls a multi-arch image" crane pull --insecure --format=oci "$R/alpine:3" "$WORK/oci2"
+# Digests alone do not prove that a runtime can unpack a layer, so read the files out as well.
+ok "served layers unpack" bash -o pipefail -c "crane export --insecure $R/app:v1 - | tar -tf - app/a.bin"
 cfg=$(crane manifest --insecure "$R/app:v1" | jq -r '"\(.config.digest) \(.config.size)"')
 eq "blob HEAD reports its size" "$(curl -sIL "http://127.0.0.1:$PORT/v2/$RUN/app/blobs/${cfg% *}" | tr -d '\r' | awk 'tolower($1)=="content-length:"{print $2}')" "${cfg#* }"
 ok "re-tag onto unsigned names, then serve signed only" s3lo copy "$STORE$RUN/app:v1" "$STORE$RUN/app:moved" --force
