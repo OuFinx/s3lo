@@ -6,48 +6,66 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+env:
+  AWS_ACCESS_KEY_ID: ci-access
+  AWS_SECRET_ACCESS_KEY: ci-secret-key
+  AWS_REGION: us-east-1
+
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test -race ./...
 
-      - name: Build
-        run: go build ./...
-
-      - name: Test
-        run: go test ./... -v
-
-  integration:
+  # Every command of the built binary, on a plain folder and on a real S3 server.
+  e2e:
+    name: e2e (${{ matrix.store }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        store: [local, s3]
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-
-      - name: Start MinIO and create bucket
+      - uses: sigstore/cosign-installer@v4.1.4
+      - name: Build s3lo and install crane
         run: |
-          docker run -d --name minio -p 9000:9000 \
-            -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin \
-            minio/minio server /data
-          for i in $(seq 1 30); do
-            curl -sf http://localhost:9000/minio/health/live && break
-            sleep 2
-          done
-          AWS_ACCESS_KEY_ID=minioadmin AWS_SECRET_ACCESS_KEY=minioadmin AWS_REGION=us-east-1 \
-            aws --endpoint-url http://localhost:9000 s3 mb s3://s3lo-ci
-
-      - name: Run S3 integration tests against MinIO
+          go build -o s3lo ./cmd/s3lo
+          go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
+      - name: Local folder
+        if: matrix.store == 'local'
+        run: scripts/e2e.sh "local://$RUNNER_TEMP/deep/store//"
+      - name: Start the S3 server
+        if: matrix.store == 's3'
+        run: scripts/s3-server.sh s3lo-e2e s3lo-integration
+      - name: S3
+        if: matrix.store == 's3'
+        run: scripts/e2e.sh s3://s3lo-e2e/ http://127.0.0.1:9000
+      - name: Go integration tests
+        if: matrix.store == 's3'
         env:
-          S3LO_TEST_ENDPOINT: http://localhost:9000
-          S3LO_TEST_BUCKET: s3lo-ci
-          AWS_ACCESS_KEY_ID: minioadmin
-          AWS_SECRET_ACCESS_KEY: minioadmin
-          AWS_REGION: us-east-1
-        run: go test ./... -run TestIntegration -v
+          S3LO_TEST_ENDPOINT: http://127.0.0.1:9000
+          S3LO_TEST_BUCKET: s3lo-integration
+        run: go test ./... -run TestIntegration
+
+  # Reports known vulnerabilities without blocking: some have no fixed release yet.
+  vulnerabilities:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
