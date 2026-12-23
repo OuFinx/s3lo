@@ -44,7 +44,7 @@ type BucketConfig struct {
 	// It is deliberately bucket-wide rather than per-image: the chunk store is
 	// shared, so a per-image switch would only make reasoning about garbage
 	// collection harder without making anything more useful. Turning it on or
-	// off is safe at any time — reads resolve a layer through its recipe when one
+	// off is safe at any time - reads resolve a layer through its recipe when one
 	// exists and fall back to a whole-layer blob when it does not, so a bucket
 	// may hold both without migration.
 	//

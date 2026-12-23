@@ -33,7 +33,7 @@ Enables docker pull, kubectl, and any OCI client to pull images
 directly from S3 without running s3lo pull first.
 
 For S3 and S3-compatible backends, blob requests are served via
-presigned URL redirects — no data passes through this server.
+presigned URL redirects - no data passes through this server.
 For GCS, Azure, and local backends, blobs are streamed.
 
 The server has NO authentication: anyone who can reach the port can read
@@ -175,7 +175,7 @@ a firewall, a security group or an authenticating proxy. Use --tls-cert and
 		}
 
 		if !isLoopbackHost(host) {
-			fmt.Printf("\n⚠️  WARNING: binding to %q with no authentication — every image in the bucket is\n", host)
+			fmt.Printf("\n⚠️  WARNING: binding to %q with no authentication - every image in the bucket is\n", host)
 			fmt.Printf("   readable by anyone who can reach this port. Restrict access at the network layer\n")
 			fmt.Printf("   (firewall/security group) or put an authenticating proxy in front.\n")
 			if tlsConfig == nil {

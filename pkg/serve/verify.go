@@ -135,7 +135,7 @@ func (v *Verifier) Check(ctx context.Context, s objectGetter, bucket, image, ref
 	}
 
 	// Rebuild the signed bytes from what is being served. Reading them back out
-	// of the record instead — as this did — meant the attacker chose both the
+	// of the record instead - as this did - meant the attacker chose both the
 	// message and the signature, so any genuine signature over any bytes could
 	// be relabelled onto any manifest and would pass.
 	if err := v.verifier.VerifySignature(bytes.NewReader(sigBytes), bytes.NewReader(payload)); err != nil {

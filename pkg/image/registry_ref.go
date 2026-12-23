@@ -34,7 +34,7 @@ func parseOCIRef(raw string) (registry, image, tag string, err error) {
 		registry = parts[0]
 		rest = parts[1]
 	} else {
-		// No registry prefix — default to Docker Hub.
+		// No registry prefix - default to Docker Hub.
 		registry = "registry-1.docker.io"
 		rest = raw
 		// Official images (no slash) get the "library/" namespace.

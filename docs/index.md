@@ -1,6 +1,6 @@
 # s3lo
 
-**Use object storage as a container image registry.** AWS S3, Google Cloud Storage, Azure Blob, MinIO, Cloudflare R2 — faster pulls, cheaper storage, no registry to manage.
+**Use object storage as a container image registry.** AWS S3, Google Cloud Storage, Azure Blob, MinIO, Cloudflare R2 - faster pulls, cheaper storage, no registry to manage.
 
 ```bash
 # Push to S3
@@ -23,7 +23,7 @@ s3lo copy alpine:latest s3://my-bucket/alpine:latest
 
 ## Why s3lo?
 
-Container registries are a solved problem — but ECR and Docker Hub are generic solutions. If you're already running on AWS, your S3 bucket is right next to your EC2 instances. Why go through a registry?
+Container registries are a solved problem - but ECR and Docker Hub are generic solutions. If you're already running on AWS, your S3 bucket is right next to your EC2 instances. Why go through a registry?
 
 | | ECR | s3lo + S3 |
 |---|---|---|
@@ -35,7 +35,7 @@ Container registries are a solved problem — but ECR and Docker Hub are generic
 | **Auth** | ECR token (expires in 12h) | Standard cloud credentials |
 | **Cloud support** | AWS only | AWS, GCP, Azure, MinIO, R2, Ceph |
 
-S3 has no concept of a "registry" — s3lo stores images using the [OCI Image Layout](https://github.com/opencontainers/image-spec/blob/main/image-layout.md) format, with each layer as a separate object. Layers are content-addressed by SHA256, so they're never uploaded twice.
+S3 has no concept of a "registry" - s3lo stores images using the [OCI Image Layout](https://github.com/opencontainers/image-spec/blob/main/image-layout.md) format, with each layer as a separate object. Layers are content-addressed by SHA256, so they're never uploaded twice.
 
 ---
 
@@ -55,9 +55,9 @@ Your Docker daemon  ──push──►  s3://my-bucket/
 
 **Pull:** s3lo downloads blobs in parallel and imports the reassembled image into Docker. On a chunked bucket, `s3lo serve` hands a client the stored chunks as a single zstd stream, so the client decompresses and roughly a third of the raw bytes move.
 
-**Serve:** s3lo starts a lightweight OCI Distribution Spec HTTP server backed by your bucket. Any node with Docker or kubectl can `docker pull localhost:5000/myapp:v1.0` directly — no `s3lo pull` required.
+**Serve:** s3lo starts a lightweight OCI Distribution Spec HTTP server backed by your bucket. Any machine with Docker can `docker pull localhost:5000/myapp:v1.0` directly - no `s3lo pull` required.
 
-**Copy:** s3lo pulls directly from any OCI registry (Docker Hub, ECR, GHCR) and uploads to S3 — without going through the local Docker daemon.
+**Copy:** s3lo pulls directly from any OCI registry (Docker Hub, ECR, GHCR) and uploads to S3 - without going through the local Docker daemon.
 
 ---
 
@@ -108,7 +108,7 @@ Local storage uses the same OCI layout as all other backends. All commands work 
 
 ## Next steps
 
-- [**Getting Started**](getting-started.md) — install, create a bucket, push your first image
-- [**How It Works**](concepts/how-it-works.md) — architecture deep dive
-- [**GitHub Actions**](guides/github-actions.md) — CI/CD integration with OIDC
-- [**ECR Migration**](guides/ecr-migration.md) — move your images from ECR to S3
+- [**Getting Started**](getting-started.md) - install, create a bucket, push your first image
+- [**How It Works**](concepts/how-it-works.md) - architecture deep dive
+- [**GitHub Actions**](guides/github-actions.md) - CI/CD integration with OIDC
+- [**ECR Migration**](guides/ecr-migration.md) - move your images from ECR to S3

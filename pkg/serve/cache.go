@@ -12,7 +12,7 @@ import (
 // Cache holds recently served manifests so repeated pulls of the same tag do not
 // re-read object storage. Only manifests are cached: they are small, they are
 // fetched on every single pull, and they are the one object a pull cannot avoid.
-// Blobs are deliberately absent — they are orders of magnitude larger and are
+// Blobs are deliberately absent - they are orders of magnitude larger and are
 // already served either by redirect or by streaming.
 //
 // Setting Dir adds best-effort disk persistence so a restarted process does not

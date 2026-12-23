@@ -63,7 +63,7 @@ func (f *fakeBackend) ListObjectsWithMeta(ctx context.Context, bucket, prefix st
 	return objs, err
 }
 
-// Unused Backend methods — panic if called unexpectedly in tests.
+// Unused Backend methods - panic if called unexpectedly in tests.
 func (f *fakeBackend) PutObject(_ context.Context, _, _ string, _ []byte) error {
 	panic("PutObject not expected in serve tests")
 }
@@ -384,7 +384,7 @@ func TestGetBlobPresignedRedirect(t *testing.T) {
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
 
-	// Don't follow redirect — assert the 303 itself
+	// Don't follow redirect - assert the 303 itself
 	noRedirectClient := &http.Client{
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 			return http.ErrUseLastResponse

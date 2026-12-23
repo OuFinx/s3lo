@@ -2,7 +2,7 @@
 
 A container registry deduplicates whole layers. Change one file inside a 2 GB
 layer and the layer gets a new digest, so the registry stores and transfers all
-2 GB again. That is not a registry being wasteful — the OCI Distribution Spec
+2 GB again. That is not a registry being wasteful - the OCI Distribution Spec
 addresses layers, and a layer is the smallest thing it can talk about.
 
 s3lo is not a registry and is not bound by that. It can split a layer and address
@@ -53,7 +53,7 @@ megabytes.
 
 Chunks are cut by content, not at fixed offsets, using FastCDC with normalized
 chunking. A rolling hash over the preceding bytes decides where a chunk ends, so
-inserting or removing bytes shifts only the chunks around the edit — everything
+inserting or removing bytes shifts only the chunks around the edit - everything
 before and after keeps its old boundaries and stays deduplicated. Fixed-size
 blocks would shift every boundary after an insertion and deduplicate nothing.
 
@@ -87,7 +87,7 @@ A chunked layer has two identities, and both matter:
 That second identity works because zstd frames concatenate: joining the stored
 chunks byte-for-byte produces a valid zstd stream. So `s3lo serve` hands a client
 the chunk objects exactly as stored, decompressing nothing, and the client
-decompresses as it would for any registry — moving roughly a third of the bytes
+decompresses as it would for any registry - moving roughly a third of the bytes
 the raw layer would.
 
 ## Storage size
@@ -96,8 +96,8 @@ Chunks are stored zstd-compressed, so a chunked bucket is considerably smaller
 than an unchunked one, which holds layers as raw tars. On `python:3.12-slim` the
 same image occupies 142 MB unchunked and 37 MB chunked.
 
-Compressing each chunk independently costs 0.4–1.5% of ratio compared with
-compressing the whole layer as one stream — measured, and worth it for the
+Compressing each chunk independently costs 0.4-1.5% of ratio compared with
+compressing the whole layer as one stream - measured, and worth it for the
 deduplication it buys.
 
 ## Format version
@@ -132,3 +132,11 @@ prints what it actually had to upload:
 ```
 Chunked: uploaded 4.1 MB of 1673.0 MB (99.8% deduplicated, 1/354 chunks)
 ```
+
+## When a rebuild deduplicates worse
+
+A layer is a tar archive, and every file in it carries its modification time. `COPY` keeps the times of the files it copies, so editing one file changes only the chunks around it. A `RUN` step that creates files again, such as `pip install` or `npm install`, stamps all of them with a new time, and in a layer of many small files that touches most chunks.
+
+Measured on the same 235 MB image with one small file changed: 3 of 52 chunks uploaded when the layer came from `COPY`, 18 of 49 when a `RUN` step recreated it.
+
+Put dependencies in their own layer, before the code, so that a code change does not rebuild them.

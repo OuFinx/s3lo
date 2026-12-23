@@ -128,7 +128,7 @@ func resolveLink(from, target string) string {
 // deletes everything under it: "RUN rm -rf /data" emits a single ".wh.data"
 // entry, not one marker per file below it. Checking only the file's own marker
 // meant `s3lo cat` printed the contents of a file the running container reports
-// as missing, and exited 0 — a wrong answer given confidently.
+// as missing, and exited 0 - a wrong answer given confidently.
 //
 // Opaque markers (".wh..wh..opq") hide the whole of a directory's lower-layer
 // content and are included for the same reason.
@@ -191,7 +191,7 @@ func catFromLayer(ctx context.Context, client storage.Backend, bucket, layerDige
 	}
 
 	// No index: the layer predates them or is stored whole. Correct, just not
-	// cheap — the whole layer comes down to answer a question about one file.
+	// cheap - the whole layer comes down to answer a question about one file.
 	dir, err := os.MkdirTemp("", "s3lo-cat-*")
 	if err != nil {
 		return nil, "", false, err

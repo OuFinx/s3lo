@@ -16,7 +16,7 @@ import (
 // The "bucket" parameter in every method is the storage root directory.
 type LocalClient struct{}
 
-// NewLocalClient returns a LocalClient. No configuration needed — the bucket path
+// NewLocalClient returns a LocalClient. No configuration needed - the bucket path
 // serves as the storage root on every method call.
 func NewLocalClient() *LocalClient { return &LocalClient{} }
 

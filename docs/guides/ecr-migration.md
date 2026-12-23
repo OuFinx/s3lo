@@ -9,13 +9,12 @@ Migrate your container images from ECR to S3 with a single command per image.
 | Storage cost | $0.10/GB/month | $0.023/GB/month |
 | Deduplication | Whole layers only | Content-defined chunks |
 | Auth | ECR token (expires in 12h) | Standard AWS credentials |
-| Deduplication | None | Bucket-wide |
 | Multi-region | Replicate per region | S3 Cross-Region Replication |
 
 ## Before you start
 
 1. Create an S3 bucket in the same region as your ECR registry
-2. Configure IAM permissions — your credentials need access to both ECR and S3:
+2. Configure IAM permissions - your credentials need access to both ECR and S3:
 
 ```json
 {
@@ -73,11 +72,11 @@ aws ecr describe-repositories --query 'repositories[*].repositoryName' --output 
 
 Migrate without downtime by running both registries in parallel:
 
-1. **Migrate images** — copy all existing tags from ECR to S3
-2. **Update CI** — change push commands from ECR to s3lo
-3. **Update deployments** — change pull commands from ECR to s3lo, one service at a time
-4. **Verify** — confirm all services are pulling from S3 successfully
-5. **Decommission** — once no traffic hits ECR, disable or delete the repositories
+1. **Migrate images** - copy all existing tags from ECR to S3
+2. **Update CI** - change push commands from ECR to s3lo
+3. **Update deployments** - change pull commands from ECR to s3lo, one service at a time
+4. **Verify** - confirm all services are pulling from S3 successfully
+5. **Decommission** - once no traffic hits ECR, disable or delete the repositories
 
 During the transition, push to both:
 
@@ -92,10 +91,10 @@ s3lo push myapp:v1.0 s3://my-bucket/myapp:v1.0
 
 ## Cost during migration
 
-`s3lo copy` uses server-side ECR → S3 transfer, which costs:
+`s3lo copy` downloads each layer from ECR and uploads it to S3, so run it on a machine in the same region. It costs:
 
-- **ECR data transfer out** — $0.09/GB (within the same region, this may be free or reduced)
-- **S3 PUT requests** — negligible
-- **S3 storage** — $0.023/GB/month going forward
+- **ECR data transfer out** - free to a machine in the same region, billed as data transfer otherwise
+- **S3 PUT requests** - negligible
+- **S3 storage** - $0.023/GB/month going forward
 
 The migration cost is a one-time expense, after which you pay only for S3 storage.

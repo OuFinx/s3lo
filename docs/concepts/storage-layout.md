@@ -13,6 +13,8 @@ s3://my-bucket/
 │       ├── a1b2c3d4...     ← layer blob
 │       ├── e5f6g7h8...     ← another layer blob
 │       └── f0a1b2c3...     ← image config blob
+├── chunks/sha256/             pieces of layers, zstd-compressed, shared by all images
+├── recipes/sha256/            the chunk list that rebuilds each layer
 ├── manifests/
 │   ├── myapp/
 │   │   ├── v1.0/
@@ -30,7 +32,7 @@ s3://my-bucket/
 
 ## Blobs
 
-All blobs (layers and configs) are stored globally under `blobs/sha256/`. They are **shared across all images in the bucket** — if two images use the same base layer, it is stored once.
+All blobs (layers and configs) are stored globally under `blobs/sha256/`. They are **shared across all images in the bucket** - if two images use the same base layer, it is stored once.
 
 - **Key:** `blobs/sha256/<sha256-digest-hex>`
 - **Storage class:** S3 Intelligent-Tiering (auto-moves to cheaper tiers as access frequency drops)
@@ -43,9 +45,9 @@ Manifest metadata is stored per image tag under `manifests/<image>/<tag>/`.
 | File | Description |
 |------|-------------|
 | `manifest.json` | OCI Manifest (single-arch) or OCI Image Index (multi-arch). References blobs by digest. |
-| `oci-layout` | `{"imageLayoutVersion":"1.0.0"}` — marks this as an OCI Image Layout |
+| `oci-layout` | `{"imageLayoutVersion":"1.0.0"}` - marks this as an OCI Image Layout |
 
-- **Storage class:** S3 Standard (small files, accessed on every pull — Intelligent-Tiering's per-object fee would be wasteful)
+- **Storage class:** S3 Standard (small files, accessed on every pull - Intelligent-Tiering's per-object fee would be wasteful)
 
 ## Multi-arch layout
 
@@ -70,7 +72,7 @@ blobs/sha256/
 
 ## Why this layout?
 
-- **Global blob store** — enables bucket-wide deduplication without any metadata overhead
-- **OCI Image Layout** — a standard format; the layout is portable and interoperable with other OCI tools
-- **S3 Intelligent-Tiering for blobs** — layers that haven't been pulled recently automatically move to cheaper tiers
-- **S3 Standard for manifests** — manifests are tiny (a few KB) and accessed on every pull, so the fixed per-object monitoring fee of Intelligent-Tiering is not worth it
+- **Global blob store** - enables bucket-wide deduplication without any metadata overhead
+- **OCI Image Layout** - a standard format; the layout is portable and interoperable with other OCI tools
+- **S3 Intelligent-Tiering for blobs** - layers that haven't been pulled recently automatically move to cheaper tiers
+- **S3 Standard for manifests** - manifests are tiny (a few KB) and accessed on every pull, so the fixed per-object monitoring fee of Intelligent-Tiering is not worth it

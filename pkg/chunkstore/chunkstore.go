@@ -5,7 +5,7 @@
 // the entire layer a new blob. s3lo is not a registry and is not bound by that:
 // a layer is split into content-defined chunks (see pkg/chunk), each chunk is
 // stored once per bucket under its own digest, and the layer itself becomes an
-// ordered list of chunk digests — a recipe.
+// ordered list of chunk digests - a recipe.
 //
 // Layer digests, the image config, and therefore the image ID are untouched.
 // Only the way the layer's bytes are laid out in the bucket changes, and Fetch

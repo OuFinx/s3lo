@@ -4,7 +4,7 @@ s3lo stores container images on S3 using the [OCI Image Layout](https://github.c
 
 ## The core idea: content-addressed blobs
 
-A container image is not a single file — it's a stack of layers plus a configuration blob. Each layer is a compressed tar archive of filesystem changes.
+A container image is not a single file - it's a stack of layers plus a configuration blob. Each layer is a compressed tar archive of filesystem changes.
 
 s3lo stores each blob as a separate S3 object, named by its SHA256 digest:
 
@@ -12,11 +12,13 @@ s3lo stores each blob as a separate S3 object, named by its SHA256 digest:
 s3://my-bucket/blobs/sha256/a1b2c3d4e5f6...
 ```
 
-This is called **content addressing**. Because the name is derived from the content, the same blob always has the same key — regardless of which image or tag references it. This enables:
+This is called **content addressing**. Because the name is derived from the content, the same blob always has the same key - regardless of which image or tag references it. This enables:
 
-- **Deduplication** — a blob that already exists is never uploaded again
-- **Parallel transfers** — blobs have no dependency order, all download simultaneously
-- **Integrity verification** — the SHA256 digest is checkable after download
+- **Deduplication** - a blob that already exists is never uploaded again
+- **Parallel transfers** - blobs have no dependency order, all download simultaneously
+- **Integrity verification** - the SHA256 digest is checkable after download
+
+Layers pushed from Docker go one step further: they are cut into chunks that are addressed the same way, so an edit re-uploads the chunks around it rather than the layer. See [Chunked Storage](chunking.md).
 
 ## Push
 
@@ -36,9 +38,10 @@ Local Docker daemon
 ```
 
 **What gets uploaded:**
-- `blobs/sha256/<digest>` — each unique layer and config blob (S3 Intelligent-Tiering)
-- `manifests/<image>/<tag>/manifest.json` — the OCI manifest (S3 Standard)
-- `manifests/<image>/<tag>/oci-layout` — OCI layout marker (S3 Standard)
+- `chunks/sha256/<digest>` and `recipes/sha256/<digest>` - layers, as chunks and the list that rebuilds each layer (S3 Intelligent-Tiering)
+- `blobs/sha256/<digest>` - configs, small layers, and layers copied from a registry (S3 Intelligent-Tiering)
+- `manifests/<image>/<tag>/manifest.json` - the OCI manifest (S3 Standard)
+- `manifests/<image>/<tag>/oci-layout` - OCI layout marker (S3 Standard)
 
 ## Pull
 
@@ -76,6 +79,6 @@ For multi-arch images, all platform manifests are fetched in parallel. Blobs sha
 
 ## S3 as a registry
 
-S3 is not an OCI registry — it doesn't speak the Distribution Spec. s3lo uses the [OCI Image Layout](https://github.com/opencontainers/image-spec/blob/main/image-layout.md) format instead, which is a filesystem-based layout designed for this exact use case.
+S3 is not an OCI registry - it doesn't speak the Distribution Spec. s3lo uses the [OCI Image Layout](https://github.com/opencontainers/image-spec/blob/main/image-layout.md) format instead, which is a filesystem-based layout designed for this exact use case.
 
-The trade-off: you can't point `docker pull` directly at S3. You use `s3lo pull`. For most workflows this is a drop-in replacement, with the advantage of significantly higher throughput inside AWS.
+So `docker pull` cannot talk to the bucket itself. Use `s3lo pull`, or run [`s3lo serve`](../commands/serve.md), which speaks the registry protocol in front of the bucket.

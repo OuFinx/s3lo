@@ -1,26 +1,38 @@
 # s3lo
 
-Use S3, GCS, Azure Blob, or local storage as a container image registry. Faster pulls, cheaper storage, no registry to manage.
+**Your S3 bucket is already a container registry.** Push, pull, sign and serve images from S3, GCS, Azure Blob, MinIO or a plain folder. No registry to run, and a small edit uploads a few megabytes instead of the whole layer.
 
-![s3lo demo](docs/assets/demo.gif)
+![Pushing two versions of an image to a folder, reading one file from it and serving it as a registry](docs/assets/demo.gif)
 
 [![CI](https://github.com/OuFinx/s3lo/actions/workflows/ci.yml/badge.svg)](https://github.com/OuFinx/s3lo/actions/workflows/ci.yml)
 [![Release](https://github.com/OuFinx/s3lo/actions/workflows/release.yml/badge.svg)](https://github.com/OuFinx/s3lo/releases)
 [![Go Report Card](https://goreportcard.com/badge/github.com/OuFinx/s3lo)](https://goreportcard.com/report/github.com/OuFinx/s3lo)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+## Try it in a minute, no cloud account
+
+```bash
+curl -sSL https://raw.githubusercontent.com/OuFinx/s3lo/main/install.sh | sh
+
+s3lo push myapp:v1.0 local://./store/myapp:v1.0     # a folder is a store
+s3lo serve local://./store/ &                       # and a registry
+docker pull localhost:5000/myapp:v1.0
+```
+
+Swap `local://./store/` for `s3://my-bucket/` and nothing else changes. Also available through [Homebrew, Go and as plain binaries](#install).
 
 ## Why s3lo?
 
 | | ECR | s3lo |
 |---|---|---|
-| **Re-push after editing one file** | whole layer again | one chunk (~4 MB) |
-| **Deduplication** | whole layers only | content-defined chunks, bucket-wide |
+| **Re-push after editing one file** | whole layer again | the chunks around it, a few MB |
+| **Deduplication** | whole layers | content-defined chunks, bucket-wide |
 | **Read one file out of an image** | pull the layer holding it | fetch the chunks holding it (`s3lo cat`) |
 | **First push, 1.8 GB image** | 58.9 s | 42.7 s |
 | **Cold pull, 1.8 GB image** | 15.65 s | 15.14 s |
-| **Storage cost** | $0.10/GB/month | $0.023/GB/month |
-| **Registry management** | Lifecycle policies, permissions | Just a bucket |
-| **Cloud support** | AWS only | AWS S3, GCS, Azure Blob, MinIO, R2, Ceph |
+| **Storage price** | $0.10/GB/month | $0.023/GB/month (S3 Standard, us-east-1) |
+| **To manage** | lifecycle policies, permissions | a bucket |
+| **Runs on** | AWS | AWS S3, GCS, Azure Blob, MinIO, R2, Ceph, a folder |
 
 ### Measured numbers
 
@@ -30,7 +42,7 @@ Use S3, GCS, Azure Blob, or local storage as a container image registry. Faster 
 </picture>
 
 A registry re-uploads the whole layer for this edit. s3lo re-uploads the one
-chunk that changed — the same 4.2 MB whether the layer is 108 MB or 1.8 GB.
+chunk that changed - the same 4.2 MB whether the layer is 108 MB or 1.8 GB.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-push-dark.svg">
@@ -53,19 +65,17 @@ local NVMe, median of three cold pulls. Payloads built from real Python wheels
 | 999 MB | 9.87 s | 8.11 s | 38.4 s | 23.3 s | 4.2 MB (99.6%) |
 | 1795 MB | 15.65 s | 15.14 s | 58.9 s | 42.7 s | 4.2 MB (99.8%) |
 
-`serve` hands containerd the stored chunks untouched — a valid zstd stream,
-since zstd frames concatenate — so containerd decompresses exactly as it does
+`serve` hands containerd the stored chunks untouched - a valid zstd stream,
+since zstd frames concatenate - so containerd decompresses exactly as it does
 for any registry, and s3lo moves 5-7% fewer bytes than ECR does. The pull margin
 is widest on small images and closes to a tie at 1.8 GB, where both sides are
 bound by decompressing and unpacking the layer rather than by fetching it.
 
 This is one node pulling one image, which is what a pod start is. It says
-nothing about registry behaviour under simultaneous scale-out — that was not
+nothing about registry behaviour under simultaneous scale-out - that was not
 tested and is not claimed.
 
-## Quick Start
-
-### Install
+## Install
 
 **Quick install (recommended):**
 ```bash
@@ -120,7 +130,7 @@ s3lo completion bash > /etc/bash_completion.d/s3lo
 s3lo completion fish > ~/.config/fish/completions/s3lo.fish
 ```
 
-### Usage
+## Usage
 
 ```bash
 # Push a local Docker image to S3
@@ -129,7 +139,7 @@ s3lo push myapp:v1.0 s3://my-bucket/myapp:v1.0
 # Pull from S3 into local Docker
 s3lo pull s3://my-bucket/myapp:v1.0
 
-# Copy from any registry — bare names work just like docker pull
+# Copy from any registry - bare names work just like docker pull
 s3lo copy alpine:latest s3://my-bucket/alpine:latest
 s3lo copy nginx:1.25 s3://my-bucket/nginx:1.25
 s3lo copy 123456789.dkr.ecr.us-east-1.amazonaws.com/myapp:v1.0 s3://my-bucket/myapp:v1.0
@@ -185,41 +195,57 @@ s3lo pull s3://my-bucket/myapp:v1.0 --endpoint http://localhost:9000
 
 # --- Local storage (no cloud account needed) ---
 
-# No setup step — the layout is created on the first push
+# No setup step - the layout is created on the first push
 s3lo push myapp:v1.0 local://./local-s3/myapp:v1.0
 s3lo pull local://./local-s3/myapp:v1.0
 s3lo list local://./local-s3/
+
+# A deeper folder: "//" marks where the store ends and the image name begins
+s3lo push myapp:v1.0 local:///var/lib/images//myapp:v1.0
 ```
 
 ## How It Works
 
-s3lo stores container images on S3 using the [OCI Image Layout](https://github.com/opencontainers/image-spec/blob/main/image-layout.md) format. Each layer is stored as a separate S3 object, enabling parallel downloads and cross-image deduplication.
-
-```
-s3://my-bucket/myapp/v1.0/
---�------ index.json              # OCI Image Index
---�------ manifest.json           # OCI Manifest
---�------ config.json             # Image Config
---------- blobs/sha256/
-    --�------ a1b2c3d4...         # Layer 1 (shared with other images)
-    --�------ e5f6g7h8...         # Layer 2
-    --------- i9j0k1l2...         # Layer 3
+```mermaid
+flowchart LR
+  docker[Docker] -- push --> cut[cut layers into chunks]
+  registry[Any registry] -- copy --> store
+  cut -- "only new chunks" --> store[("bucket or folder")]
+  store -- pull --> docker2[Docker]
+  store -- serve --> clients["docker, containerd, podman"]
 ```
 
-**Push** exports a Docker image, splits it into content-addressable layers, and uploads them to S3 in parallel. Existing layers are skipped (deduplication via SHA256).
+Everything is stored under the hash of its content, so the same bytes are never uploaded twice, whichever image they belong to:
 
-**Pull** downloads layers from S3 in parallel and imports the image into the local Docker daemon.
+```
+s3://my-bucket/
+  manifests/myapp/v1.0/manifest.json   one small object per tag
+  chunks/sha256/...                    pieces of layers, about 4 MB each, shared by all images
+  recipes/sha256/...                   which chunks make up a layer
+  blobs/sha256/...                     configs, small layers, layers copied from a registry
+  s3lo.yaml                            settings: retention, immutable tags
+```
+
+- **Push** exports the image from Docker, cuts each layer where the content suggests it, and uploads the chunks the store does not have.
+- **Pull** fetches chunks in parallel, checks every hash and loads the image into Docker.
+- **Serve** answers the standard registry protocol, so any client can pull without s3lo installed.
+
+More in [How It Works](https://oufinx.github.io/s3lo/concepts/how-it-works/) and [Chunked Storage](https://oufinx.github.io/s3lo/concepts/chunking/).
+
+## Kubernetes
+
+[s3lo-operator](https://github.com/OuFinx/s3lo-operator) runs the same registry on every node, so a pod can use `image: s3.local/my-bucket/myapp:v1.0`.
 
 ## Authentication
 
 s3lo uses the standard credential chain for each cloud:
 
-- **AWS S3**: standard AWS credentials chain — environment variables, `~/.aws/credentials`, IAM instance profiles, SSO, etc.
-- **GCS**: Application Default Credentials — `GOOGLE_APPLICATION_CREDENTIALS`, `gcloud auth application-default login`, or attached service account.
-- **Azure Blob**: `DefaultAzureCredential` — service principal env vars, `az login`, or managed identity. Set `AZURE_STORAGE_ACCOUNT` to your storage account name.
-- **S3-compatible**: same as AWS — set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` for the target service, and pass `--endpoint`.
+- **AWS S3**: standard AWS credentials chain - environment variables, `~/.aws/credentials`, IAM instance profiles, SSO, etc.
+- **GCS**: Application Default Credentials - `GOOGLE_APPLICATION_CREDENTIALS`, `gcloud auth application-default login`, or attached service account.
+- **Azure Blob**: `DefaultAzureCredential` - service principal env vars, `az login`, or managed identity. Set `AZURE_STORAGE_ACCOUNT` to your storage account name.
+- **S3-compatible**: same as AWS - set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` for the target service, and pass `--endpoint`.
 
-### AWS S3 — Minimum IAM Policy
+### AWS S3 - Minimum IAM Policy
 
 ```json
 {
@@ -231,7 +257,6 @@ s3lo uses the standard credential chain for each cloud:
         "s3:GetObject",
         "s3:PutObject",
         "s3:DeleteObject",
-        "s3:HeadObject",
         "s3:ListBucket",
         "s3:GetBucketLocation"
       ],
@@ -244,7 +269,7 @@ s3lo uses the standard credential chain for each cloud:
 }
 ```
 
-`s3:DeleteObject` is only needed by `delete` and `clean` — without it every other
+`s3:DeleteObject` is only needed by `delete` and `clean` - without it every other
 command still works, and those two fail with `AccessDenied`. Drop it for a
 push-only CI role.
 
@@ -255,11 +280,16 @@ For read-only access (pull only), remove `s3:PutObject` and `s3:DeleteObject`.
 ### GitHub Actions
 
 ```yaml
-- name: Push image to S3
-  run: |
-    curl -Lo s3lo.tar.gz https://github.com/OuFinx/s3lo/releases/latest/download/s3lo_linux_amd64.tar.gz
-    tar xzf s3lo.tar.gz && chmod +x s3lo
-    ./s3lo push myapp:${{ github.sha }} s3://my-bucket/myapp:${{ github.sha }}
+permissions:
+  id-token: write
+  contents: read
+
+steps:
+  - uses: OuFinx/s3lo-action@v1
+    with:
+      role-to-assume: arn:aws:iam::123456789012:role/my-role
+      aws-region: us-east-1
+  - run: s3lo push myapp:${{ github.sha }} s3://my-bucket/myapp:${{ github.sha }}
 ```
 
 ### GitLab CI
@@ -267,9 +297,8 @@ For read-only access (pull only), remove `s3:PutObject` and `s3:DeleteObject`.
 ```yaml
 push-image:
   script:
-    - curl -Lo s3lo.tar.gz https://github.com/OuFinx/s3lo/releases/latest/download/s3lo_linux_amd64.tar.gz
-    - tar xzf s3lo.tar.gz && chmod +x s3lo
-    - ./s3lo push myapp:${CI_COMMIT_SHA} s3://my-bucket/myapp:${CI_COMMIT_SHA}
+    - curl -sSL https://raw.githubusercontent.com/OuFinx/s3lo/main/install.sh | sh
+    - s3lo push myapp:${CI_COMMIT_SHA} s3://my-bucket/myapp:${CI_COMMIT_SHA}
 ```
 
 ## Use as a Go Library
@@ -300,8 +329,8 @@ Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines
 Looking for somewhere to start? The [open issues](https://github.com/OuFinx/s3lo/issues)
 are the shortlist; anything labelled `good first issue` is small and
 self-contained. If the tracker is empty, the two most useful things are raising
-test coverage on `pkg/storage` and `pkg/oci` — the packages that move the bytes
-and are the least tested — and the items under "Next" in [ROADMAP.md](ROADMAP.md).
+test coverage on `pkg/storage` and `pkg/oci` - the packages that move the bytes
+and are the least tested - and the items under "Next" in [ROADMAP.md](ROADMAP.md).
 
 ## License
 

@@ -113,7 +113,7 @@ func copyBetweenBackends(ctx context.Context, srcRef, destRef string, opts CopyO
 	}
 
 	runParallel := func(tasks []blobTask) error {
-		// Report total bytes for deterministic progress bar — only count user-facing blobs.
+		// Report total bytes for deterministic progress bar - only count user-facing blobs.
 		if opts.OnStart != nil {
 			var totalBytes int64
 			for _, t := range tasks {
@@ -240,7 +240,7 @@ func copyBetweenBackends(ctx context.Context, srcRef, destRef string, opts CopyO
 			return nil, fmt.Errorf("write manifest.json: %w", err)
 		}
 
-		// Everything else under the tag prefix — signatures above all — has to
+		// Everything else under the tag prefix - signatures above all - has to
 		// travel too. This branch used to write manifest.json and nothing else,
 		// so copying a signed multi-arch image produced an unsigned one and said
 		// nothing about it.

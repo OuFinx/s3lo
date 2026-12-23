@@ -237,7 +237,7 @@ func applyToImageConfig(img *image.ImageConfig, key, val string) error {
 }
 
 // clearLifecycle drops one lifecycle field, and the whole block once nothing is
-// left in it — an all-zero lifecycle would otherwise linger in s3lo.yaml.
+// left in it - an all-zero lifecycle would otherwise linger in s3lo.yaml.
 func clearLifecycle(img *image.ImageConfig, clear func(*image.LifecycleImageConfig)) {
 	if img.Lifecycle == nil {
 		return

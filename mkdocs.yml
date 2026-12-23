@@ -65,6 +65,7 @@ nav:
     - push: commands/push.md
     - pull: commands/pull.md
     - copy: commands/copy.md
+    - serve: commands/serve.md
     - list: commands/list.md
     - inspect: commands/inspect.md
     - cat: commands/cat.md

@@ -9,7 +9,7 @@ Get s3lo running and push your first image in under 5 minutes.
 - For GCS storage: Google Cloud project with a bucket, credentials via `gcloud auth application-default login` or `GOOGLE_APPLICATION_CREDENTIALS`
 - For Azure Blob storage: Azure storage account, `AZURE_STORAGE_ACCOUNT` env var set, credentials via `az login` or service principal env vars
 - For MinIO / R2 / Ceph: `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` + `--endpoint` flag
-- For local storage: no cloud account needed — s3lo can use a local directory
+- For local storage: no cloud account needed - s3lo can use a local directory
 
 ## 1. Install s3lo
 
@@ -49,7 +49,7 @@ Verify the install:
 
 ```bash
 s3lo version
-# s3lo v1.5.0 (abc1234)
+# s3lo v3.1.0 (abc1234)
 ```
 
 ## 2. Create an S3 bucket
@@ -61,7 +61,7 @@ aws s3 mb s3://my-bucket --region us-east-1
 ```
 
 !!! tip "Bucket settings"
-    - **Versioning:** disable it — s3lo manages its own layout, versioning adds cost with no benefit
+    - **Versioning:** disable it - s3lo manages its own layout, versioning adds cost with no benefit
     - **Region:** pick the same region as your EC2 instances for maximum pull speed
     - **Access:** keep the default (private). s3lo uses your AWS credentials.
 
@@ -78,7 +78,6 @@ Your AWS credentials need access to the bucket. The minimum policy for push + pu
       "Action": [
         "s3:GetObject",
         "s3:PutObject",
-        "s3:HeadObject",
         "s3:ListBucket",
         "s3:GetBucketLocation"
       ],
@@ -143,13 +142,13 @@ docker run --rm myapp:v1.0
 You can test s3lo without an AWS account using local storage:
 
 ```bash
-# No setup step — the layout is created on the first push
+# No setup step - the layout is created on the first push
 s3lo push myapp:v1.0 local://./local-s3/myapp:v1.0
 s3lo pull local://./local-s3/myapp:v1.0
 s3lo list local://./local-s3/
 ```
 
-Local storage uses the same OCI layout as S3 storage — it's a great way to learn s3lo or run it in development.
+Local storage uses the same OCI layout as S3 storage - it's a great way to learn s3lo or run it in development.
 
 ## 7. See what the tags share
 
@@ -163,8 +162,8 @@ This prints every unique layer in the bucket with its size and the tags that ref
 
 ## Next steps
 
-- **CI/CD:** [GitHub Actions integration](guides/github-actions.md) — push on every commit with OIDC auth
+- **CI/CD:** [GitHub Actions integration](guides/github-actions.md) - push on every commit with OIDC auth
 - **Mirror from Docker Hub / ECR:** use [`s3lo copy`](commands/copy.md) to pull from any registry directly to S3
 - **Save money:** [configure lifecycle rules](guides/lifecycle.md) to automatically clean old tags
-- **See layer sharing:** [`s3lo stats --layers`](commands/stats.md) — which layers are shared across which tags
+- **See layer sharing:** [`s3lo stats --layers`](commands/stats.md) - which layers are shared across which tags
 - **Understand the internals:** [How It Works](concepts/how-it-works.md)

@@ -19,7 +19,6 @@ working. Omit it for a CI role that only publishes images.
         "s3:GetObject",
         "s3:PutObject",
         "s3:DeleteObject",
-        "s3:HeadObject",
         "s3:ListBucket",
         "s3:GetBucketLocation"
       ],
@@ -42,7 +41,6 @@ working. Omit it for a CI role that only publishes images.
       "Effect": "Allow",
       "Action": [
         "s3:GetObject",
-        "s3:HeadObject",
         "s3:ListBucket",
         "s3:GetBucketLocation"
       ],
@@ -73,15 +71,17 @@ Add to the full access policy above:
 
 ## Per-command breakdown
 
+IAM has no `s3:HeadObject` action: `HEAD` requests are authorised by `s3:GetObject`.
+
 | Command | Required S3 actions |
 |---------|---------------------|
-| `push` | GetObject, PutObject, HeadObject, ListBucket, GetBucketLocation |
-| `pull` | GetObject, HeadObject, ListBucket, GetBucketLocation |
-| `copy` (S3 src) | GetObject, PutObject, HeadObject, ListBucket, GetBucketLocation |
+| `push` | GetObject, PutObject, ListBucket, GetBucketLocation |
+| `pull` | GetObject, ListBucket, GetBucketLocation |
+| `copy` (S3 src) | GetObject, PutObject, ListBucket, GetBucketLocation |
 | `copy` (ECR src) | Same as push + `ecr:GetAuthorizationToken` |
 | `list` | ListBucket, GetBucketLocation |
 | `inspect` | GetObject, GetBucketLocation |
-| `delete` | DeleteObject, ListBucket, GetBucketLocation |
+| `delete` | GetObject, DeleteObject, ListBucket, GetBucketLocation |
 | `clean` | GetObject, DeleteObject, ListBucket, GetBucketLocation |
 | `stats` | GetObject, ListBucket, GetBucketLocation |
 | `doctor` | GetObject, ListBucket, GetBucketLocation, ListBucketIntelligentTieringConfigurations (optional advisory) |

@@ -94,7 +94,7 @@ func copyRegistryToS3(ctx context.Context, srcRef, destRef string, opts CopyOpti
 		actualSize := info.Size()
 
 		// Verify the fetched bytes match the digest before storing them under the
-		// content-addressable key — a buggy or compromised upstream registry must
+		// content-addressable key - a buggy or compromised upstream registry must
 		// not be able to poison the bucket with mismatched content.
 		if err := verifyFileDigest(tmpPath, encoded); err != nil {
 			return fmt.Errorf("verify blob %s: %w", short(encoded), err)
@@ -180,7 +180,7 @@ func copyRegistryToS3(ctx context.Context, srcRef, destRef string, opts CopyOpti
 			}
 		}
 
-		// Store platform manifest blobs directly (already in memory — small JSON).
+		// Store platform manifest blobs directly (already in memory - small JSON).
 		{
 			g, gCtx := errgroup.WithContext(ctx)
 			g.SetLimit(blobConcurrency)

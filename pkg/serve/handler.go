@@ -127,7 +127,7 @@ func (s *Server) findManifestByDigest(ctx context.Context, bucket, name, digest 
 		data, err := s.Client.GetObject(ctx, bucket, key)
 		if err != nil {
 			if storage.IsNotFound(err) {
-				continue // key was listed but disappeared (race) — skip
+				continue // key was listed but disappeared (race) - skip
 			}
 			return nil, err
 		}
